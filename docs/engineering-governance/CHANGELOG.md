@@ -1,5 +1,12 @@
 # Change Log
 
+## CHG-20261208-052 — 0.42.1 数据保留修复与本机验收
+
+修复停用/重载清除状态和授权、pending 授权快照覆盖；UI 临时卸载接入可选保留模式，真正删除维持默认删除。浏览器配置与随机夹具清理适配本机 ST 1.18.0，并修正角色选择类型与清理时序。Node 328/328、实际 Chrome 246/246 通过。[完整变更](history/recent/CHG-20261208-052.md) · [评估复验](reviews/REVIEW-20261208-002.md)。
+
+
+- [CHG-20261208-051](history/recent/CHG-20261208-051.md): 归档 0.42.0 需求差距、证据等级与跨设备文件夹迁移背景；区分代码问题、旧环境验收和本机待验证事项（DOCS，无运行修复）。
+
 - [CHG-20261124-050](history/recent/CHG-20261124-050.md): chat.input.set and chat.send — fill the composer and speak as the user, so quick replies and panel choices can reach the model (0.42.0).
 - [CHG-20261124-049](history/recent/CHG-20261124-049.md): Loom loads at order -500 so a stalled third-party extension cannot block it; rescan re-imports inactive packages; the harness waits for SillyTavern init after every reload (0.41.0).
 - [CHG-20261124-048](history/recent/CHG-20261124-048.md): Fixes why the panel never appeared — explicit insertion with a menu entry, no teardown of rendered blocks, cache-busted imports; harness rewritten to avoid chat writes (0.40.0).

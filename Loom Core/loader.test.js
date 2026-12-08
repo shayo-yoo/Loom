@@ -3,16 +3,23 @@ import assert from 'node:assert/strict';
 import { afterEach } from 'node:test';
 import {
     activateExtension,
+    addCleanup,
+    checkPermission,
     deactivateExtension,
     emit,
     getExtensionState,
     getRuntimeInfo,
+    getState,
+    grantPermission,
     importExtension,
     listExtensionStates,
     listExtensions,
     listPermissionRequests,
+    listPermissions,
+    listStateKeys,
     loadExtension,
     registerExtension,
+    setState,
     startExtensions,
     subscribe,
     unloadExtension,
@@ -225,6 +232,49 @@ test('unloads an active extension and releases its registration', () => {
     assert.deepEqual(result, { removed: true, cleanupErrors: [] });
     assert.equal(listExtensions().some(extension => extension.id === ids.base), false);
     assert.equal(getExtensionState(ids.base), null);
+});
+
+test('preserved unload deactivates and cleans up while keeping data for managed reloads', () => {
+    let cleanups = 0;
+    loadExtension(manifest({
+        permissions: ['demo.pending'],
+        deactivate: () => {
+            setState(ids.base, 'value', 3);
+            throw new Error('deactivation failed during retained unload');
+        },
+    }));
+    activateExtension(ids.base);
+    setState(ids.base, 'value', 2);
+    grantPermission(ids.base, 'demo.read');
+    addCleanup(ids.base, () => { cleanups += 1; });
+    assert.deepEqual(unloadExtension(ids.base, { preserveData: true }), { removed: true, cleanupErrors: [] });
+    assert.equal(cleanups, 1);
+    assert.equal(getExtensionState(ids.base), null);
+    assert.equal(checkPermission(ids.base, 'demo.read'), false);
+    assert.deepEqual(listPermissionRequests(), []);
+    assert.deepEqual(unloadExtension(ids.base, { preserveData: true }), { removed: false, cleanupErrors: [] });
+    loadExtension(manifest());
+    assert.equal(getState(ids.base, 'value'), 3, 'deactivation updates survive the reload');
+    assert.deepEqual(listPermissions(ids.base), ['demo.read']);
+    unloadExtension(ids.base);
+    loadExtension(manifest());
+    assert.deepEqual(listStateKeys(ids.base), []);
+    assert.deepEqual(listPermissions(ids.base), []);
+});
+
+test('unload forwards preservation and later deletion for unmanaged or already-unloaded ids', () => {
+    registerExtension({ id: ids.plain, name: 'Unmanaged' });
+    setState(ids.plain, 'value', 'retained');
+    grantPermission(ids.plain, 'demo.read');
+    unloadExtension(ids.plain, { preserveData: true });
+    registerExtension({ id: ids.plain, name: 'Reloaded' });
+    assert.equal(getState(ids.plain, 'value'), 'retained');
+    assert.deepEqual(listPermissions(ids.plain), ['demo.read']);
+    unloadExtension(ids.plain, { preserveData: true });
+    assert.deepEqual(unloadExtension(ids.plain), { removed: false, cleanupErrors: [] });
+    registerExtension({ id: ids.plain, name: 'Deleted while disabled' });
+    assert.deepEqual(listStateKeys(ids.plain), []);
+    assert.deepEqual(listPermissions(ids.plain), []);
 });
 
 test('reports unmanaged extensions alongside loaded ones', () => {

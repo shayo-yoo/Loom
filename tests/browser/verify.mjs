@@ -7,14 +7,15 @@
  * against live data.
  *
  * This is intentionally NOT part of `npm test`: it needs a running SillyTavern
- * and a Chrome installation. Run it explicitly:
+ * and a Chrome installation. Run it explicitly after the selected user has initialized:
  *
- *   npm run verify:browser
- *   LOOM_ST_URL=http://127.0.0.1:8100/ LOOM_CHROME="C:\path\to\chrome.exe" npm run verify:browser
+ *   LOOM_ST_ROOT=/absolute/ST LOOM_ST_USER=acceptance-user npm run verify:browser
+ *   LOOM_ST_DATA_ROOT=/absolute/isolated-data LOOM_ST_URL=http://127.0.0.1:8100/ ...
  *
- * It mutates SillyTavern settings while running (it grants permissions, which is
- * the behaviour under test) and cleans up afterwards: the probe extension is
- * unregistered, test grants are revoked, and an empty `__loom` root is removed.
+ * Without LOOM_ST_DATA_ROOT, a simple top-level config.yaml dataRoot scalar is
+ * resolved relative to LOOM_ST_ROOT. URL/CHROME/CDP/MANIFEST overrides are retained.
+ * Run-owned fixtures are removed; previous Loom settings, world selections, persona
+ * binding and active character/group are restored through the host and checked on disk.
  *
  * Set LOOM_DEBUG=1 to print the grant table around the permission probes; that
  * is how a stale-toggle bug was found, so the hooks are kept.
@@ -25,6 +26,18 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { loadBrowserPaths, createBrowserDataAccess } from './config.mjs';
+
+const RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12);
+const fixtureName = label => '__loom_verify_' + RUN_ID + '_' + label + '__';
+let browserPaths;
+let dataAccess;
+let settingsBaseline;
+let runPrepared = false;
+const CONTEXT_CHAR = fixtureName('context');
+const TARGET_BOOK = fixtureName('target');
 
 const DEFAULT_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const CHROME_PATH = process.env.LOOM_CHROME || DEFAULT_CHROME;
@@ -81,6 +94,7 @@ class Cdp {
     #nextId = 1;
     #pending = new Map();
     #settingsSaves = 0;
+    #settingsSaveRequests = new Map();
 
     constructor(ws) {
         this.#ws = ws;
@@ -100,11 +114,20 @@ class Cdp {
             if (message.method === 'Runtime.exceptionThrown') {
                 consoleErrors.push(message.params.exceptionDetails.exception?.description ?? 'exception');
             }
-            // SillyTavern persists extension settings through a debounced save;
-            // observing the request is the only reliable "it is on disk" signal.
+            // Count completed successful responses, rather than request starts.
             if (message.method === 'Network.requestWillBeSent'
                 && String(message.params.request?.url ?? '').includes('/api/settings/save')) {
-                this.#settingsSaves += 1;
+                this.#settingsSaveRequests.set(message.params.requestId, false);
+            }
+            if (message.method === 'Network.responseReceived' && this.#settingsSaveRequests.has(message.params.requestId)) {
+                const status = message.params.response?.status ?? 0;
+                this.#settingsSaveRequests.set(message.params.requestId, status >= 200 && status < 300);
+            }
+            if (message.method === 'Network.loadingFinished' || message.method === 'Network.loadingFailed') {
+                if (message.method === 'Network.loadingFinished' && this.#settingsSaveRequests.get(message.params.requestId)) {
+                    this.#settingsSaves += 1;
+                }
+                this.#settingsSaveRequests.delete(message.params.requestId);
             }
         });
     }
@@ -486,10 +509,9 @@ async function probeConsent(cdp) {
     assertThat('denial leaves no open probe request', probeRequests === 0, `probe requests=${probeRequests}`);
 }
 
-const SCRATCH_CHAR = '__loom_verify_char__';
-const SCRATCH_BOOK = '__loom_verify_scratch__';
-const SCRATCH_CHAT_CHAR = '__loom_verify_chat__';
-const CHARACTERS_DIR = path.join('D:\\1\\APP\\SillyTavern', 'data', 'default-user', 'characters');
+const SCRATCH_CHAR = fixtureName('char');
+const SCRATCH_BOOK = fixtureName('scratch');
+const SCRATCH_CHAT_CHAR = fixtureName('chat');
 
 /**
  * Read the TavernCard JSON embedded in a character PNG's `chara` tEXt chunk.
@@ -498,7 +520,7 @@ const CHARACTERS_DIR = path.join('D:\\1\\APP\\SillyTavern', 'data', 'default-use
  * has to be decoded before it can be parsed.
  */
 function readCardFromPng(file) {
-    const buffer = readFileSync(file);
+    const buffer = readFileSync(dataAccess.guardFile(file));
     let offset = 8; // PNG signature
     while (offset + 8 <= buffer.length) {
         const length = buffer.readUInt32BE(offset);
@@ -527,9 +549,9 @@ function readCardFromPng(file) {
     }
     throw new Error(`No chara chunk in ${file}`);
 }
-const SCRATCH_COPY = '__loom_verify_copy__';
-const RENAME_SRC = '__loom_verify_rename_src__';
-const RENAME_DST = '__loom_verify_rename_dst__';
+const SCRATCH_COPY = fixtureName('copy');
+const RENAME_SRC = fixtureName('rename_src');
+const RENAME_DST = fixtureName('rename_dst');
 
 async function scratchBookExists(cdp, name = SCRATCH_BOOK) {
     return Boolean(await cdp.evaluate(`return (window.SillyTavern.getContext().getWorldInfoNames?.() ?? []).includes(${JSON.stringify(name)});`));
@@ -1024,8 +1046,8 @@ async function probeChatWrite(cdp) {
         'verified on the scratch chat in the chat-mutation probe (the user chat is never written)');
 }
 
-const CARD_SCRATCH = '__loom_verify_card_create__';
-const CARD_CHATS_DIR = path.join('D:\\1\\APP\\SillyTavern', 'data', 'default-user', 'chats', CARD_SCRATCH);
+const CARD_SCRATCH = fixtureName('card_create');
+let CARD_CHATS_DIR;
 
 async function probeCardLifecycle(cdp) {
     let created = null;
@@ -1055,7 +1077,7 @@ async function probeCardLifecycle(cdp) {
         if (setup.result.success !== true) return;
         created = setup.result.data.avatar;
 
-        const filePath = path.join(CHARACTERS_DIR, created);
+        const filePath = dataAccess.characterFile(created);
         assertThat('the new card exists as a PNG on disk', existsSync(filePath), filePath);
         const listed = await cdp.evaluate(`const Loom = window.Loom;
             const result = await Loom.executeCapability('loom-host', 'characters.list', null, { caller: 'verify-probe' });
@@ -1078,7 +1100,7 @@ async function probeCardLifecycle(cdp) {
         assertThat('the card deletion keeps its chat directory', existsSync(CARD_CHATS_DIR), CARD_CHATS_DIR);
         created = null;
     } finally {
-        await rm(CARD_CHATS_DIR, { recursive: true, force: true });
+        await dataAccess.removeChat(CARD_SCRATCH);
         if (created) {
             await cdp.evaluate(`const context = window.SillyTavern.getContext();
                 await fetch('/api/characters/delete', {
@@ -1120,7 +1142,7 @@ async function probeChatMutation(cdp) {
             });
             return { ok: response.ok, avatar: response.ok ? await response.text() : null };`, 20_000);
         if (created.ok !== true) {
-            record('chat mutation real path', true, 'not exercised: scratch character could not be created');
+            record('chat mutation real path', false, 'scratch character could not be created');
             return;
         }
 
@@ -1140,7 +1162,7 @@ async function probeChatMutation(cdp) {
             selected.selected === true && selected.length === 1, JSON.stringify(selected));
         if (selected.selected !== true) return;
 
-        chatsDir = path.join(path.dirname(CHARACTERS_DIR), 'chats', SCRATCH_CHAT_CHAR);
+        chatsDir = dataAccess.chatDirectory(SCRATCH_CHAT_CHAR);
 
         const mutated = await cdp.evaluate(`const Loom = window.Loom;
             const context = window.SillyTavern.getContext();
@@ -1267,6 +1289,9 @@ async function probeChatMutation(cdp) {
     } finally {
         if (created?.ok === true) {
             try {
+                // Select the surviving fixture before deleting the active card.
+                // ST 1.18 can otherwise wait on saving a now-missing character.
+                await selectScratchContext(cdp);
                 await cdp.evaluate(`const context = window.SillyTavern.getContext();
                     await fetch('/api/characters/delete', {
                         method: 'POST',
@@ -1278,13 +1303,12 @@ async function probeChatMutation(cdp) {
                 record('scratch chat cleanup request', false, error.message);
             }
             assertThat('the scratch chat card is gone',
-                existsSync(path.join(CHARACTERS_DIR, created.avatar)) === false);
+                existsSync(dataAccess.characterFile(created.avatar)) === false);
             // SillyTavern removes the chat file but leaves the character's chat
             // directory behind; clear it so a run leaves no trace.
-            await rm(path.join('D:\\1\\APP\\SillyTavern', 'data', 'default-user', 'chats', SCRATCH_CHAT_CHAR),
-                { recursive: true, force: true });
+            await dataAccess.removeChat(SCRATCH_CHAT_CHAR);
             assertThat('the scratch chat directory is gone',
-                existsSync(path.join('D:\\1\\APP\\SillyTavern', 'data', 'default-user', 'chats', SCRATCH_CHAT_CHAR)) === false);
+                existsSync(dataAccess.chatDirectory(SCRATCH_CHAT_CHAR)) === false);
         }
     }
 }
@@ -1292,27 +1316,27 @@ async function probeChatMutation(cdp) {
 /** Newest JSONL chat file for a character, plus the expected chat-id match. */
 function readChatFile(directory, chatId) {
     if (!existsSync(directory)) return null;
-    const files = readdirSync(directory).filter(name => name.endsWith('.jsonl'));
+    const files = readdirSync(dataAccess.guardFile(directory)).filter(name => name.endsWith('.jsonl'));
     if (files.length === 0) return null;
     if (chatId) {
         const named = files.find(name => name.includes(chatId));
-        if (named) return path.join(directory, named);
+        if (named) return dataAccess.chatFile(directory, named);
     }
-    return path.join(directory, files[0]);
+    return dataAccess.chatFile(directory, files[0]);
 }
 
 /** Poll a file until `predicate` holds for its contents. */
 async function waitForFile(file, predicate, timeoutMs) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        if (existsSync(file) && predicate(readFileSync(file, 'utf8'))) return true;
+        if (existsSync(file) && predicate(readFileSync(dataAccess.guardFile(file), 'utf8'))) return true;
         await sleep(100);
     }
     return false;
 }
 
 async function probeCharacterWrite(cdp) {
-    const cardPath = path.join(CHARACTERS_DIR, `${SCRATCH_CHAR}.png`);
+    const cardPath = dataAccess.characterFile(`${SCRATCH_CHAR}.png`);
     let created = null;
     try {
         // Create a real PNG card through the host API: the write under test only
@@ -1391,17 +1415,16 @@ async function probeCharacterWrite(cdp) {
                     body: JSON.stringify({ avatar_url: ${JSON.stringify(created.avatar)}, delete_chats: false }),
                 });
                 return true;`);
-            await rm(path.join('D:\\1\\APP\\SillyTavern', 'data', 'default-user', 'chats', SCRATCH_CHAR),
-                { recursive: true, force: true });
+            await dataAccess.removeChat(SCRATCH_CHAR);
             await cdp.evaluate(`return await window.Loom.revokePermission('verify-probe', 'host.characters.write');`);
             assertThat('the scratch character is deleted', existsSync(cardPath) === false, cardPath);
         }
     }
 }
 
-const RENAME_CARD_SRC = '__loom_verify_rename_link_src__';
-const RENAME_CARD_DST = '__loom_verify_rename_link_dst__';
-const RENAME_CARD_AVATAR = '__loom_verify_rename_link_card__';
+const RENAME_CARD_SRC = fixtureName('rename_link_src');
+const RENAME_CARD_DST = fixtureName('rename_link_dst');
+const RENAME_CARD_AVATAR = fixtureName('rename_link_card');
 
 async function probeRenameCardLinks(cdp) {
     // A book bound to a card is migrated only on request, with the card-write
@@ -1487,24 +1510,14 @@ async function probeRenameCardLinks(cdp) {
                     }
                 }
                 return true;`);
-            await rm(path.join('D:\\1\\APP\\SillyTavern', 'data', 'default-user', 'chats', RENAME_CARD_AVATAR),
-                { recursive: true, force: true });
+            await dataAccess.removeChat(RENAME_CARD_AVATAR);
         }
     }
 }
 
 async function probeExtensionInstall(cdp) {
-    // Start from a clean installer state: a previous run may have left a package
-    // disabled or a URL install behind, and those choices now survive reloads.
-    // Only the UI installer's own bookkeeping is reset; grants are untouched.
-    await cdp.waitFor("return window.LoomUI?.isReady?.() === true;", SETTLE_TIMEOUT_MS, 'installer ready before reset');
-    await cdp.evaluate(`const Loom = window.Loom;
-        for (const script of (Loom.getState('loom-ui', 'scripts') ?? [])) await window.LoomUI.deleteScript(script.id);
-        for (const id of (Loom.getState('loom-ui', 'disabledExtensions') ?? [])) await window.LoomUI.setExtensionEnabled(id, true);
-        for (const entry of (Loom.getState('loom-ui', 'installedExtensions') ?? [])) await window.LoomUI.uninstallExtension(entry.id ?? entry.entry);
-        return true;`);
-    await cdp.evaluate('await new Promise(resolve => setTimeout(resolve, 2000)); return true;');
-
+    // Preserve installed extensions, disabled choices and user scripts.
+    await cdp.waitFor("return window.LoomUI?.isReady?.() === true;", SETTLE_TIMEOUT_MS, 'installer ready');
     // Bundled discovery: hello-loom ships with Loom and must be indexed and active.
     const bundled = await cdp.evaluate(`const Loom = window.Loom;
         const response = await fetch('/scripts/extensions/third-party/Loom/extensions/index.json');
@@ -1562,7 +1575,7 @@ async function probeExtensionInstall(cdp) {
         JSON.stringify(removed));
 }
 
-const WBM_BOOK = '__loom_verify_wbm__';
+const WBM_BOOK = fixtureName('wbm');
 
 async function probeWorldBookManager(cdp) {
     // The bundled manager ships with Loom and is user-visible: it must be active,
@@ -1772,10 +1785,7 @@ async function probePanelSections(cdp) {
         "execute: input => input.value.toUpperCase(),",
         "execute: input => input.value.toLowerCase() + '?',",
     );
-    const edited = await cdp.evaluate(`for (const script of (window.LoomUI.listScripts() ?? [])) {
-            if (script.id.startsWith('script-verify')) await window.LoomUI.deleteScript(script.id);
-        }
-        const id = await window.LoomUI.saveScript('verify edit', ${JSON.stringify(SCRIPT_SOURCE)});
+    const edited = await cdp.evaluate(`const id = await window.LoomUI.saveScript(${JSON.stringify(fixtureName('edit_script'))}, ${JSON.stringify(SCRIPT_SOURCE)});
         const loadRow = () => [...document.querySelectorAll('#loom_scripts_list .loom_install_row')]
             .find(row => row.textContent.includes(id));
         const button = label => [...(loadRow()?.querySelectorAll('button') ?? [])].find(item => item.textContent === label);
@@ -1792,16 +1802,14 @@ async function probePanelSections(cdp) {
         return {
             id, filledMatches: filled.includes('toUpperCase'),
             saveLabel, call,
-            count: (window.LoomUI.listScripts() ?? []).filter(script => script.id.startsWith('script-verify')).length,
+            count: (window.LoomUI.listScripts() ?? []).filter(script => script.name === ${JSON.stringify(fixtureName('edit_script'))}).length,
         };`);
     assertThat('editing a script loads its source into the form',
         edited.filledMatches === true && edited.saveLabel === '保存修改', JSON.stringify(edited));
     assertThat('saving the edit replaces the running script',
         edited.call.success === true && edited.call.data === 'mixed?' && edited.count === 1,
         JSON.stringify(edited));
-    await cdp.evaluate(`for (const script of (window.LoomUI.listScripts() ?? [])) {
-        if (script.id.startsWith('script-verify')) await window.LoomUI.deleteScript(script.id);
-    }`);
+    await cdp.evaluate(`await window.LoomUI.deleteScript(${JSON.stringify(edited.id)});`);
 }
 
 async function probeIdentityAndMetadata(cdp) {
@@ -2392,19 +2400,29 @@ async function probeExtensionManagement(cdp) {
     assertThat('the bundled extension starts active', active.state === 'active' && active.capabilities === 1,
         JSON.stringify(active));
 
+    await cdp.evaluate(`window.Loom.setState('hello-loom', 'verifyRetained', { draft: 'keep across unload', count: 7 });
+        window.Loom.grantPermission('hello-loom', 'verify.retained'); return true;`);
     const savesBeforeDisable = cdp.settingsSaves;
     const disabled = await cdp.evaluate(`await window.LoomUI.setExtensionEnabled('hello-loom', false);
+        window.Loom.grantPermission('loom-ui', 'verify.unrelated');
+        window.Loom.revokePermission('loom-ui', 'verify.unrelated');
         await new Promise(resolve => setTimeout(resolve, 200));
         return {
             registered: window.Loom.listExtensions().some(entry => entry.id === 'hello-loom'),
             capabilities: window.Loom.listCapabilities('hello-loom').length,
             persisted: (window.Loom.getState('loom-ui', 'disabledExtensions') ?? []).includes('hello-loom'),
             listed: document.getElementById('loom_installer')?.textContent.includes('已停用') ?? false,
+            retained: window.SillyTavern.getContext().extensionSettings.__loom?.state?.['hello-loom']?.verifyRetained,
+            grants: window.SillyTavern.getContext().extensionSettings.__loom?.grants?.find(entry => entry.extensionId === 'hello-loom')?.permissions ?? [],
         };`);
     assertThat('disabling unregisters the extension and persists the choice',
         disabled.registered === false && disabled.capabilities === 0
         && disabled.persisted === true && disabled.listed === true,
         JSON.stringify(disabled));
+
+    assertThat('disabled state and grants survive an unrelated permission save',
+        disabled.retained?.draft === 'keep across unload' && disabled.retained?.count === 7
+        && disabled.grants.includes('verify.retained'), JSON.stringify(disabled));
 
     // The disabled choice must survive a page reload: the installer skips it on
     // boot. Wait for the debounced settings save to actually happen.
@@ -2429,7 +2447,12 @@ async function probeExtensionManagement(cdp) {
             state: window.Loom.getExtensionState('hello-loom')?.state ?? null,
             persisted: (window.Loom.getState('loom-ui', 'disabledExtensions') ?? []).includes('hello-loom'),
             call: call.success,
+            retained: window.Loom.getState('hello-loom', 'verifyRetained'),
+            granted: window.Loom.checkPermission('hello-loom', 'verify.retained'),
         };`);
+    assertThat('enabling restores state and approval after a full page reload',
+        reenabled.retained?.count === 7 && reenabled.retained?.draft === 'keep across unload'
+        && reenabled.granted === true, JSON.stringify(reenabled));
     assertThat('enabling brings the extension back and it works',
         reenabled.state === 'active' && reenabled.persisted === false && reenabled.call === true,
         JSON.stringify(reenabled));
@@ -2439,7 +2462,11 @@ async function probeExtensionManagement(cdp) {
         return {
             state: window.Loom.getExtensionState('hello-loom')?.state ?? null,
             calls: window.Loom.listCapabilities('hello-loom').length,
+            retained: window.Loom.getState('hello-loom', 'verifyRetained'),
+            granted: window.Loom.checkPermission('hello-loom', 'verify.retained'),
         };`);
+    assertThat('package reload preserves state and approval',
+        reloaded.retained?.count === 7 && reloaded.granted === true, JSON.stringify(reloaded));
     assertThat('reloading re-registers the extension', reloaded.state === 'active' && reloaded.calls === 1,
         JSON.stringify(reloaded));
 
@@ -2498,12 +2525,8 @@ const SCRIPT_SOURCE = `export default {
 
 async function probeScripts(cdp) {
     await cdp.waitFor("return window.LoomUI?.isReady?.() === true;", SETTLE_TIMEOUT_MS, 'installer boot before scripts');
-    // Earlier runs may have left a probe script behind; remove only our own ids.
-    await cdp.evaluate(`for (const script of (window.Loom.getState('loom-ui', 'scripts') ?? [])) {
-        if (script.id.startsWith('script-verify')) await window.LoomUI.deleteScript(script.id);
-    }`);
     const savesBeforeScript = cdp.settingsSaves;
-    const saved = await cdp.evaluate(`const id = await window.LoomUI.saveScript('verify script', ${JSON.stringify(SCRIPT_SOURCE)});
+    const saved = await cdp.evaluate(`const id = await window.LoomUI.saveScript(${JSON.stringify(fixtureName('script'))}, ${JSON.stringify(SCRIPT_SOURCE)});
         const call = await window.Loom.executeCapability(id, 'verify.echo', { value: 'hi' });
         return { id, call, list: window.LoomUI.listScripts() };`);
     assertThat('a pasted script runs and registers a capability',
@@ -2743,75 +2766,152 @@ async function probeReloadRestore(cdp) {
     assertThat('unregistered extension grants are not applied', probeAfterReload === false, 'probe extension gone after reload');
 }
 
-async function cleanup(cdp) {
-    try {
-        // Delete scratch books *before* touching grants: removal needs the
-        // host.worldinfo.manage/write grants that the next step revokes.
-        for (const name of [SCRATCH_BOOK, SCRATCH_COPY, RENAME_SRC, RENAME_DST, WBM_BOOK]) {
-            if (await scratchBookExists(cdp, name)) await deleteScratchBook(cdp, name);
-        }
-        // Edit the store directly: after a reload the probe extension is no
-        // longer registered, so revokePermission() would throw and abort the
-        // rest of the cleanup, leaving test grants behind.
-        await cdp.evaluate(`const settings = window.SillyTavern.getContext().extensionSettings;
-            // Undo the feature-level state this run may have written: a disabled
-            // package left behind would change the next run's starting point.
-            const disabled = window.Loom?.getState('loom-ui', 'disabledExtensions') ?? [];
-            for (const id of disabled) {
-                try { await window.LoomUI?.setExtensionEnabled?.(id, true); } catch { /* not installed any more */ }
-            }
-            for (const script of (window.Loom?.getState('loom-ui', 'scripts') ?? [])) {
-                try { await window.LoomUI?.deleteScript?.(script.id); } catch { /* already gone */ }
-            }
-            for (const id of ['verify-probe', 'verify-state', 'verify-imported', 'verify-lifecycle']) {
-                if (window.Loom?.listExtensions().some(entry => entry.id === id)) window.Loom.unregisterExtension(id);
-            }
-            // Registered extensions keep their grants in memory and would write them
-            // back on the next save, so revoke through the API first; only the
-            // persisted entries of unregistered probes are deleted with the root.
-            for (const entry of (settings.__loom?.grants ?? [])) {
-                const registered = window.Loom?.listExtensions().some(item => item.id === entry.extensionId);
-                if (!registered) continue;
-                for (const permission of entry.permissions ?? []) {
-                    try { window.Loom.revokePermission(entry.extensionId, permission); } catch { /* already gone */ }
-                }
-            }
-            // Clear this extension's own bookkeeping so a rerun starts clean.
-            const root = settings.__loom;
-            if (root?.state?.['loom-ui']) delete root.state['loom-ui'];
-            if (settings.__loom) delete settings.__loom;
-            window.SillyTavern.getContext().saveSettingsDebounced();
-            return true;`);
-        // Wait for the debounced save to flush before the browser is killed.
-        await cdp.evaluate('await new Promise(resolve => setTimeout(resolve, 2000)); return true;');
-        // SillyTavern re-creates the chat directory when it saves the (deleted) scratch
-        // chat, so this has to run after the probes have stopped touching it.
-        await rm(path.join('D:\\1\\APP\\SillyTavern', 'data', 'default-user', 'chats', SCRATCH_CHAT_CHAR),
-            { recursive: true, force: true });
-        // Bundled extensions legitimately persist their own state (hello-loom does),
-        // so "clean" means no probe namespaces and no grants, not an empty root.
-        const remaining = await cdp.evaluate(`const root = window.SillyTavern.getContext().extensionSettings.__loom ?? {};
-            return {
-                grants: root.grants ?? [],
-                stateKeys: Object.keys(root.state ?? {}),
-                installed: root.state?.['loom-ui']?.installedExtensions ?? [],
-                disabled: root.state?.['loom-ui']?.disabledExtensions ?? [],
-                scripts: root.state?.['loom-ui']?.scripts ?? [],
-            };`);
-        const probeState = remaining.stateKeys.filter(key => /^verify-/.test(key));
-        if (remaining.grants.length > 0 || probeState.length > 0 || remaining.installed.length > 0
-            || remaining.disabled.length > 0 || remaining.scripts.length > 0) {
-            record('cleanup removed the test grants', false, JSON.stringify(remaining));
-        } else {
-            record('cleanup removed the test grants', true, `bundled state kept: ${remaining.stateKeys.join(', ') || 'none'}`);
-        }
-        record('cleanup removed the scratch world book', (await scratchBookExists(cdp)) === false);
-    } catch (error) {
-        record('cleanup removed the test grants', false, error.message);
+const fixtureCharacters = () => [CONTEXT_CHAR, SCRATCH_CHAR, SCRATCH_CHAT_CHAR, CARD_SCRATCH, RENAME_CARD_AVATAR];
+const fixtureWorlds = () => [TARGET_BOOK, SCRATCH_BOOK, SCRATCH_COPY, RENAME_SRC, RENAME_DST, WBM_BOOK, RENAME_CARD_SRC, RENAME_CARD_DST];
+
+async function selectScratchContext(cdp) {
+    const selected = await cdp.evaluate(
+        'const context = window.SillyTavern.getContext(); await context.getCharacters();'
+        + 'const index = context.characters.findIndex(card => card.avatar === ' + JSON.stringify(CONTEXT_CHAR + '.png') + ');'
+        + 'if (index < 0) return false; await context.selectCharacterById(index);'
+        + 'return true;', 20_000);
+    if (selected) await cdp.waitFor(
+        'const context = window.SillyTavern.getContext();'
+        + 'return context.characters?.[context.characterId]?.avatar === ' + JSON.stringify(CONTEXT_CHAR + '.png') + ';',
+        SETTLE_TIMEOUT_MS, 'run-owned conversation selection');
+    assertThat('mutating probes use the run-owned conversation', selected === true);
+    if (!selected) throw new Error('Could not select the run-owned conversation.');
+}
+
+async function prepareRun(cdp) {
+    const identity = await cdp.evaluate(
+        'const response = await fetch("/api/users/me");'
+        + 'if (!response.ok) throw new Error("Cannot verify the active ST user: " + response.status);'
+        + 'return (await response.json()).handle;');
+    if (identity !== browserPaths.user) throw new Error('Active ST user does not match LOOM_ST_USER: ' + identity);
+    const collisions = await cdp.evaluate(
+        'const root = window.SillyTavern.getContext().extensionSettings.__loom ?? {};'
+        + 'return [...window.Loom.listExtensions().map(entry => entry.id), ...Object.keys(root.state ?? {}),'
+        + '...(root.grants ?? []).map(entry => entry.extensionId),'
+        + '...(root.state?.["loom-ui"]?.installedExtensions ?? []).map(entry => entry.id)]'
+        + '.filter(id => /^verify-/.test(id));');
+    if (collisions.length) throw new Error('Existing probe namespaces are preserved; use an isolated user/dataRoot: ' + collisions.join(', '));
+    const fixtureCollision = await cdp.evaluate(
+        'const context = window.SillyTavern.getContext();'
+        + 'return ' + JSON.stringify(fixtureWorlds()) + '.some(name => (context.getWorldInfoNames?.() ?? []).includes(name))'
+        + ' || ' + JSON.stringify(fixtureCharacters().map(name => name + '.png')) + '.some(avatar => context.characters.some(card => card.avatar === avatar));');
+    if (fixtureCollision) throw new Error('A browser fixture name is already occupied; no fixture writes performed.');
+    const mapped = await cdp.evaluate(
+        'const context = window.SillyTavern.getContext();'
+        + 'const response = await fetch("/api/worldinfo/edit", { method: "POST", headers: context.getRequestHeaders(),'
+        + 'body: JSON.stringify({ name: ' + JSON.stringify(TARGET_BOOK) + ', data: { entries: {} } }) }); return response.ok;');
+    if (!mapped || !existsSync(dataAccess.worldFile(TARGET_BOOK))) {
+        if (mapped) await cdp.evaluate(
+            'const context = window.SillyTavern.getContext();'
+            + 'const response = await fetch("/api/worldinfo/delete", { method: "POST", headers: context.getRequestHeaders(),'
+            + 'body: JSON.stringify({ name: ' + JSON.stringify(TARGET_BOOK) + ' }) });'
+            + 'if (!response.ok) throw new Error("Mismatched-target marker cleanup failed: " + response.status);');
+        throw new Error('LOOM_ST_DATA_ROOT does not match the running ST data root; target marker not found.');
     }
+    runPrepared = true;
+    await cdp.waitFor("return window.LoomUI?.isReady?.() === true;", SETTLE_TIMEOUT_MS, 'installer before fixtures');
+    await cdp.evaluate("for (const id of ['hello-loom', 'world-book-manager', 'character-panel']) {"
+        + "if ((window.Loom.getState('loom-ui', 'disabledExtensions') ?? []).includes(id)) await window.LoomUI.setExtensionEnabled(id, true); }");
+    const created = await cdp.evaluate(
+        'const context = window.SillyTavern.getContext();'
+        + 'const response = await fetch("/api/characters/create", { method: "POST", headers: context.getRequestHeaders(),'
+        + 'body: JSON.stringify({ ch_name: ' + JSON.stringify(CONTEXT_CHAR) + ', file_name: ' + JSON.stringify(CONTEXT_CHAR)
+        + ', first_mes: "acceptance context", description: "run-owned browser fixture" }) });'
+        + 'return { ok: response.ok, avatar: response.ok ? await response.text() : null };', 20_000);
+    assertThat('the isolated acceptance conversation is created', created.ok === true && created.avatar === CONTEXT_CHAR + '.png');
+    if (!created.ok || created.avatar !== CONTEXT_CHAR + '.png') throw new Error('Cannot create the run-owned conversation.');
+    await selectScratchContext(cdp);
+}
+
+function restoreProperty(target, source, key) {
+    if (Object.hasOwn(source, key)) target[key] = structuredClone(source[key]);
+    else delete target[key];
+}
+
+function restoredSettings(latest) {
+    latest.extension_settings ??= {};
+    restoreProperty(latest.extension_settings, settingsBaseline.extension_settings ?? {}, '__loom');
+    latest.power_user ??= {};
+    restoreProperty(latest.power_user, settingsBaseline.power_user ?? {}, 'persona_description_lorebook');
+    for (const key of ['world_info_settings', 'active_character', 'active_group']) restoreProperty(latest, settingsBaseline, key);
+    return latest;
+}
+
+async function cleanup(cdp) {
+    // Each attempt is independent so a failed fixture removal cannot skip restoring settings.
+    const attempt = async (name, operation) => {
+        try { await operation(); record(name, true); }
+        catch (error) { record(name, false, error.message); }
+    };
+    for (const name of fixtureWorlds()) await attempt('cleanup world ' + name, async () => {
+        // The marker also needs remote cleanup when a mismatched dataRoot was rejected.
+        if (name !== TARGET_BOOK && !existsSync(dataAccess.worldFile(name))) return;
+        const status = await cdp.evaluate(
+            'const context = window.SillyTavern.getContext();'
+            + 'const response = await fetch("/api/worldinfo/delete", { method: "POST", headers: context.getRequestHeaders(),'
+            + 'body: JSON.stringify({ name: ' + JSON.stringify(name) + ' }) }); return response.status;');
+        if (status !== 404 && (status < 200 || status >= 300)) throw new Error('World delete returned HTTP ' + status);
+        if (existsSync(dataAccess.worldFile(name))) throw new Error('Run-owned world file remains.');
+    });
+    for (const name of fixtureCharacters()) await attempt('cleanup card ' + name, async () => {
+        if (!existsSync(dataAccess.characterFile(name + '.png'))) return;
+        const status = await cdp.evaluate(
+            'const context = window.SillyTavern.getContext();'
+            + 'const response = await fetch("/api/characters/delete", { method: "POST", headers: context.getRequestHeaders(),'
+            + 'body: JSON.stringify({ avatar_url: ' + JSON.stringify(name + '.png') + ', delete_chats: true }) }); return response.status;');
+        if (status < 200 || status >= 300) throw new Error('Character delete returned HTTP ' + status);
+        if (existsSync(dataAccess.characterFile(name + '.png'))) throw new Error('Run-owned character file remains.');
+    });
+    await attempt('cleanup removes only run-owned scripts', async () => {
+        await cdp.evaluate('const names = ' + JSON.stringify([fixtureName('edit_script'), fixtureName('script')]) + ';'
+            + 'for (const script of (window.LoomUI.listScripts() ?? [])) {'
+            + 'if (names.includes(script.name)) await window.LoomUI.deleteScript(script.id); }');
+    });
+    await attempt('cleanup restores original settings and confirms disk save', async () => {
+        const root = settingsBaseline.extension_settings ?? {};
+        await cdp.evaluate(
+            'for (const entry of [...window.Loom.listExtensions()]) {'
+            + 'if (/^verify-/.test(entry.id)) window.Loom.unregisterExtension(entry.id); }'
+            + 'const settings = window.SillyTavern.getContext().extensionSettings;'
+            + (Object.hasOwn(root, '__loom') ? 'settings.__loom = ' + JSON.stringify(root.__loom) + ';' : 'delete settings.__loom;')
+            + 'return true;');
+        // Let previously queued host debounces finish before the final explicit save.
+        await sleep(2000);
+        const latest = JSON.parse(readFileSync(dataAccess.guardFile(browserPaths.settingsFile), 'utf8'));
+        const restored = restoredSettings(latest);
+        const saved = await cdp.evaluate(
+            'const context = window.SillyTavern.getContext();'
+            + 'const response = await fetch("/api/settings/save", { method: "POST", headers: context.getRequestHeaders(),'
+            + 'body: JSON.stringify(' + JSON.stringify(restored) + ') }); return response.ok;', 20_000);
+        if (!saved) throw new Error('Host rejected restored settings.');
+        const confirmed = await waitForFile(browserPaths.settingsFile, text => isDeepStrictEqual(JSON.parse(text), restored), 10_000);
+        if (!confirmed) throw new Error('Restored settings were not confirmed on disk.');
+    });
+    for (const name of fixtureCharacters()) await attempt('cleanup chat ' + name, async () => {
+        await dataAccess.removeChat(name);
+        if (existsSync(dataAccess.chatDirectory(name))) throw new Error('Run-owned chat directory remains.');
+    });
 }
 
 async function main() {
+    try {
+        browserPaths = loadBrowserPaths();
+        dataAccess = createBrowserDataAccess(browserPaths, { characters: fixtureCharacters(), worlds: fixtureWorlds() });
+        CARD_CHATS_DIR = dataAccess.chatDirectory(CARD_SCRATCH);
+        settingsBaseline = JSON.parse(readFileSync(dataAccess.guardFile(browserPaths.settingsFile), 'utf8'));
+        if (!Number.isInteger(CDP_PORT) || CDP_PORT < 0 || CDP_PORT > 65535) throw new Error('Invalid LOOM_CDP_PORT.');
+        if (!['http:', 'https:'].includes(new URL(ST_URL).protocol)) throw new Error('LOOM_ST_URL must use HTTP(S).');
+        console.log('Browser data target: ' + browserPaths.userRoot + ' (run ' + RUN_ID + ')');
+    } catch (error) {
+        console.error('Browser configuration rejected: ' + error.message);
+        process.exitCode = 1;
+        return;
+    }
     if (!existsSync(CHROME_PATH)) {
         console.error(`Chrome not found at ${CHROME_PATH}. Set LOOM_CHROME to the executable path.`);
         process.exitCode = 1;
@@ -2840,6 +2940,7 @@ async function main() {
         await cdp.send('Page.navigate', { url: ST_URL });
         await cdp.waitFor("return Boolean(window.Loom && window.Loom.getRuntimeInfo);", READY_TIMEOUT_MS, 'Loom runtime boot');
         await waitForHostReady(cdp);
+        await prepareRun(cdp);
 
         await probeRuntime(cdp);
         await runProbe('entries', probeEntries, cdp);
@@ -2864,6 +2965,7 @@ async function main() {
         await runProbe('chat write', probeChatWrite, cdp);
         await runProbe('world write', probeWorldWrite, cdp);
         await runProbe('world export/import', probeWorldExportImport, cdp);
+        await selectScratchContext(cdp);
         await runProbe('world rename', probeWorldRename, cdp);
         await runProbe('rename card links', probeRenameCardLinks, cdp);
         await runProbe('extension install', probeExtensionInstall, cdp);
@@ -2871,8 +2973,8 @@ async function main() {
         await runProbe('character write', probeCharacterWrite, cdp);
         await runProbe('card lifecycle', probeCardLifecycle, cdp);
         await runProbe('chat mutation', probeChatMutation, cdp);
-        // Runs after the chat-writing probes because it leaves SillyTavern on its
-        // safety screen (it deletes the selected scratch character).
+        // Reconfirm the surviving run-owned conversation before panel writes.
+        await selectScratchContext(cdp);
         await runProbe('character panel', probeCharacterPanel, cdp);
         await runProbe('reload restore', probeReloadRestore, cdp);
         await runProbe('extension management', probeExtensionManagement, cdp);
@@ -2888,7 +2990,7 @@ async function main() {
     } catch (error) {
         record('verification run', false, error.message);
     } finally {
-        if (cdp) await cleanup(cdp);
+        if (cdp && runPrepared) await cleanup(cdp);
         cdp?.close();
         if (chrome) {
             chrome.kill();

@@ -300,17 +300,17 @@ export function createExtensionLoader(core) {
     }
 
     /**
-     * Deactivate (best effort) and fully unregister: cleanups run, capabilities,
-     * grants, state and listeners are dropped by Core.
+     * Deactivate (best effort) and release all runtime resources. Core deletes
+     * state and grants by default; `{ preserveData: true }` retains them for reload.
      */
-    function unloadExtension(id) {
+    function unloadExtension(id, options = {}) {
         pruneRecords();
         const record = records.get(id);
-        if (!record) return core.unregisterExtension(id);
+        if (!record) return core.unregisterExtension(id, options);
 
         if (record.state === 'active') deactivateExtension(id);
         records.delete(id);
-        const result = core.unregisterExtension(id);
+        const result = core.unregisterExtension(id, options);
         emitEvent('core:extension:unloaded', { id, name: record.name, removed: result.removed });
         return result;
     }

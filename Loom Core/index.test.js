@@ -822,6 +822,17 @@ function memoryStore(initial = []) {
     };
 }
 
+let retentionRuntimeSequence = 0;
+async function freshRetentionRuntime() {
+    const previous = globalThis.Loom;
+    delete globalThis.Loom;
+    try {
+        return await import('./index.js?retention-test=' + ++retentionRuntimeSequence);
+    } finally {
+        globalThis.Loom = previous;
+    }
+}
+
 test('rejects a malformed permission store', () => {
     assert.throws(() => setPermissionStore({ load: () => [] }), /must provide load\(\) and save/);
     assert.throws(() => setPermissionStore('store'), /must provide load\(\) and save/);
@@ -873,6 +884,244 @@ test('persists the grant table on grant, revoke and unregister', () => {
     } finally {
         setPermissionStore(null);
     }
+});
+
+test('preserved unregister releases runtime resources and retains only cloned data', async () => {
+    const runtime = await freshRetentionRuntime();
+    runtime.registerExtension({ id: eventsId, name: 'Retained' });
+    runtime.registerCapability(eventsId, { id: 'echo', name: 'Echo', execute: value => value });
+    runtime.registerType(eventsId, { id: 'note', name: 'Note' });
+    runtime.subscribe(eventsId, 'retained:event', () => assert.fail('listener must be removed'));
+    const value = { count: 1 };
+    runtime.setState(eventsId, 'value', value);
+    runtime.setState(eventsId, 'runtimeFunction', () => {});
+    runtime.grantPermission(eventsId, 'demo.read');
+    const request = runtime.requestPermission(eventsId, 'demo.pending');
+    let cleanupCount = 0;
+    runtime.addCleanup(eventsId, () => {
+        cleanupCount += 1;
+        value.count = 2;
+        runtime.setState(eventsId, 'cleanup', true);
+        runtime.grantPermission(eventsId, 'demo.cleanup');
+    });
+    runtime.addCleanup(eventsId, () => { throw new Error('retained cleanup failed'); });
+    const warnings = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(' '));
+    let result;
+    try {
+        result = runtime.unregisterExtension(eventsId, { preserveData: true });
+    } finally {
+        console.warn = originalWarn;
+    }
+    assert.deepEqual(result, { removed: true, cleanupErrors: [{ message: 'retained cleanup failed' }] });
+    assert.equal(cleanupCount, 1);
+    assert.equal(warnings.some(message => message.includes('not cloneable')), true);
+    assert.deepEqual(await runtime.emit('retained:event', null), { delivered: 0, errors: [] });
+    assert.deepEqual(runtime.listExtensions(), []);
+    assert.deepEqual(runtime.listPermissions(), []);
+    assert.equal(runtime.checkPermission(eventsId, 'demo.read'), false);
+    assert.deepEqual(runtime.listPermissionRequests(), []);
+    assert.equal(runtime.resolvePermissionRequest(request.requestId, { approved: true }).status, 'unknown');
+    for (const key of ['capabilityCount', 'typeCount', 'listenerCount', 'stateKeyCount', 'grantedPermissionCount']) {
+        assert.equal(runtime.getRuntimeInfo()[key], 0, key + ' must reflect released runtime resources');
+    }
+    value.count = 99;
+    runtime.registerExtension({ id: eventsId, name: 'Reloaded' });
+    assert.deepEqual(runtime.getState(eventsId, 'value'), { count: 2 });
+    assert.equal(runtime.getState(eventsId, 'cleanup'), true);
+    assert.equal(runtime.getState(eventsId, 'runtimeFunction'), undefined);
+    assert.deepEqual(runtime.listPermissions(eventsId), ['demo.cleanup', 'demo.read']);
+    runtime.unregisterExtension(eventsId);
+    runtime.registerExtension({ id: eventsId, name: 'Deleted' });
+    assert.deepEqual(runtime.listStateKeys(eventsId), []);
+    assert.deepEqual(runtime.listPermissions(eventsId), []);
+});
+
+test('preserved state and grants reflect live updates across reload and a fresh runtime', async () => {
+    const states = memoryStateStore({ [eventsId]: { count: 1, deleted: 'old' } });
+    const grants = memoryStore([{ extensionId: eventsId, permissions: ['demo.read', 'demo.write'] }]);
+    const first = await freshRetentionRuntime();
+    first.setStateStore(states);
+    first.setPermissionStore(grants);
+    first.registerExtension({ id: eventsId, name: 'First' });
+    first.setState(eventsId, 'count', 2);
+    first.deleteState(eventsId, 'deleted');
+    first.revokePermission(eventsId, 'demo.read');
+    first.grantPermission(eventsId, 'demo.new');
+    assert.deepEqual(first.unregisterExtension(eventsId, { preserveData: true }), { removed: true, cleanupErrors: [] });
+    assert.deepEqual(first.unregisterExtension(eventsId, { preserveData: true }), { removed: false, cleanupErrors: [] });
+    assert.deepEqual(states.data.get(eventsId), { count: 2 });
+    assert.deepEqual(grants.state.grants, [{ extensionId: eventsId, permissions: ['demo.new', 'demo.write'] }]);
+    first.registerExtension({ id: eventsId, name: 'Second' });
+    assert.deepEqual(first.listStateKeys(eventsId), ['count']);
+    assert.equal(first.getState(eventsId, 'count'), 2);
+    assert.deepEqual(first.listPermissions(eventsId), ['demo.new', 'demo.write']);
+    first.setState(eventsId, 'count', 3);
+    first.unregisterExtension(eventsId, { preserveData: true });
+
+    const restarted = await freshRetentionRuntime();
+    restarted.setStateStore(states);
+    restarted.setPermissionStore(grants);
+    restarted.registerExtension({ id: eventsId, name: 'Restarted' });
+    assert.equal(restarted.getState(eventsId, 'count'), 3);
+    assert.equal(restarted.getState(eventsId, 'deleted'), undefined);
+    assert.deepEqual(restarted.listPermissions(eventsId), ['demo.new', 'demo.write']);
+    restarted.deleteState(eventsId, 'count');
+    restarted.revokePermission(eventsId, 'demo.new');
+    restarted.revokePermission(eventsId, 'demo.write');
+    restarted.unregisterExtension(eventsId, { preserveData: true });
+    restarted.registerExtension({ id: eventsId, name: 'Empty' });
+    assert.deepEqual(restarted.listStateKeys(eventsId), []);
+    assert.deepEqual(restarted.listPermissions(eventsId), []);
+    assert.equal(states.data.has(eventsId), false);
+    assert.deepEqual(grants.state.grants, []);
+});
+
+test('preserving an unregistered namespace keeps unread state and pending grants untouched', async () => {
+    const runtime = await freshRetentionRuntime();
+    const states = memoryStateStore({ [eventsId]: { unread: 7 } });
+    const grants = memoryStore([{ extensionId: eventsId, permissions: ['demo.read'] }]);
+    let reads = 0;
+    const originalLoad = states.load;
+    states.load = id => { reads += 1; return originalLoad(id); };
+    runtime.setStateStore(states);
+    runtime.setPermissionStore(grants);
+    runtime.unregisterExtension(eventsId, { preserveData: true });
+    assert.equal(reads, 0, 'preserving a disabled extension must not require a state load');
+    assert.deepEqual(states.calls, { saves: [], removes: [] });
+    assert.deepEqual(states.data.get(eventsId), { unread: 7 });
+    assert.deepEqual(grants.state.grants, [{ extensionId: eventsId, permissions: ['demo.read'] }]);
+    runtime.registerExtension({ id: eventsId, name: 'Later' });
+    assert.equal(runtime.getState(eventsId, 'unread'), 7);
+    assert.deepEqual(runtime.listPermissions(eventsId), ['demo.read']);
+});
+
+test('default unregister deletes retained data even after registration was released', async () => {
+    const runtime = await freshRetentionRuntime();
+    const states = memoryStateStore({ [eventsId]: { keep: true }, [callerId]: { other: true } });
+    const grants = memoryStore([
+        { extensionId: eventsId, permissions: ['demo.read'] },
+        { extensionId: callerId, permissions: ['demo.write'] },
+    ]);
+    runtime.setStateStore(states);
+    runtime.setPermissionStore(grants);
+    runtime.registerExtension({ id: eventsId, name: 'Installed' });
+    runtime.unregisterExtension(eventsId, { preserveData: true });
+    assert.deepEqual(runtime.unregisterExtension(eventsId), { removed: false, cleanupErrors: [] });
+    assert.equal(states.data.has(eventsId), false);
+    assert.deepEqual(states.data.get(callerId), { other: true });
+    assert.deepEqual(grants.state.grants, [{ extensionId: callerId, permissions: ['demo.write'] }]);
+    runtime.registerExtension({ id: eventsId, name: 'Reinstalled' });
+    assert.deepEqual(runtime.listStateKeys(eventsId), []);
+    assert.deepEqual(runtime.listPermissions(eventsId), []);
+    const restarted = await freshRetentionRuntime();
+    restarted.setStateStore(states);
+    restarted.setPermissionStore(grants);
+    restarted.registerExtension({ id: eventsId, name: 'Restarted' });
+    assert.deepEqual(restarted.listStateKeys(eventsId), []);
+    assert.deepEqual(restarted.listPermissions(eventsId), []);
+});
+
+test('default unregister deletes never-registered persistent namespaces and pending grants', async () => {
+    const runtime = await freshRetentionRuntime();
+    const states = memoryStateStore({ [eventsId]: { unread: true } });
+    const grants = memoryStore([{ extensionId: eventsId, permissions: ['demo.read'] }]);
+    runtime.setStateStore(states);
+    runtime.setPermissionStore(grants);
+    assert.deepEqual(runtime.unregisterExtension(eventsId), { removed: false, cleanupErrors: [] });
+    assert.equal(states.data.has(eventsId), false);
+    assert.deepEqual(grants.state.grants, []);
+    runtime.registerExtension({ id: eventsId, name: 'Deleted before loading' });
+    assert.deepEqual(runtime.listStateKeys(eventsId), []);
+    assert.deepEqual(runtime.listPermissions(eventsId), []);
+});
+
+test('pending grants survive early grant, revoke and unregister snapshots and restart', async () => {
+    const first = await freshRetentionRuntime();
+    const grants = memoryStore([
+        { extensionId, permissions: ['demo.read'] },
+        { extensionId: callerId, permissions: ['demo.write', 'demo.write', 'demo.read'] },
+    ]);
+    first.setPermissionStore(grants);
+    first.registerExtension({ id: extensionId, name: 'Early' });
+    const pending = { extensionId: callerId, permissions: ['demo.read', 'demo.write'] };
+    first.grantPermission(extensionId, 'demo.new');
+    assert.deepEqual(grants.state.grants.find(entry => entry.extensionId === callerId), pending);
+    first.revokePermission(extensionId, 'demo.read');
+    assert.deepEqual(grants.state.grants.find(entry => entry.extensionId === callerId), pending);
+    first.unregisterExtension(extensionId);
+    assert.deepEqual(grants.state.grants, [pending]);
+    assert.deepEqual(first.listPermissions(), [], 'pending grants are not live permissions');
+    assert.equal(first.checkPermission(callerId, 'demo.write'), false);
+    const restarted = await freshRetentionRuntime();
+    restarted.setPermissionStore(grants);
+    restarted.registerExtension({ id: callerId, name: 'Late after restart' });
+    assert.deepEqual(restarted.listPermissions(callerId), ['demo.read', 'demo.write']);
+});
+
+test('a failed state read is retried without deleting the unread namespace on preserve', async () => {
+    const runtime = await freshRetentionRuntime();
+    const states = memoryStateStore({ [eventsId]: { unread: 12 } });
+    const originalLoad = states.load;
+    let fail = true;
+    states.load = id => {
+        if (fail) throw new Error('temporarily unreadable');
+        return originalLoad(id);
+    };
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    try {
+        runtime.setStateStore(states);
+        runtime.registerExtension({ id: eventsId, name: 'Unreadable' });
+        runtime.unregisterExtension(eventsId, { preserveData: true });
+        assert.deepEqual(states.calls, { saves: [], removes: [] });
+        fail = false;
+        runtime.registerExtension({ id: eventsId, name: 'Readable' });
+        assert.equal(runtime.getState(eventsId, 'unread'), 12);
+    } finally {
+        console.warn = originalWarn;
+    }
+});
+
+test('preserved updates and deleted last keys do not revive from a stale failed store', async () => {
+    const runtime = await freshRetentionRuntime();
+    const states = memoryStateStore({ [eventsId]: { count: 1, deleted: true } });
+    states.save = () => { throw new Error('save unavailable'); };
+    states.remove = () => { throw new Error('remove unavailable'); };
+    const originalWarn = console.warn;
+    const warnings = [];
+    console.warn = (...args) => warnings.push(args.join(' '));
+    try {
+        runtime.setStateStore(states);
+        runtime.registerExtension({ id: eventsId, name: 'First' });
+        runtime.setState(eventsId, 'count', 2);
+        runtime.deleteState(eventsId, 'deleted');
+        runtime.unregisterExtension(eventsId, { preserveData: true });
+        runtime.registerExtension({ id: eventsId, name: 'Second' });
+        assert.equal(runtime.getState(eventsId, 'count'), 2);
+        assert.equal(runtime.getState(eventsId, 'deleted'), undefined);
+        runtime.deleteState(eventsId, 'count');
+        runtime.unregisterExtension(eventsId, { preserveData: true });
+        runtime.unregisterExtension(eventsId, { preserveData: true });
+        runtime.registerExtension({ id: eventsId, name: 'Empty' });
+        assert.deepEqual(runtime.listStateKeys(eventsId), []);
+        assert.equal(warnings.some(message => message.includes('save unavailable')), true);
+        assert.equal(warnings.some(message => message.includes('remove unavailable')), true);
+    } finally {
+        console.warn = originalWarn;
+    }
+});
+
+test('state preserved before a store attaches still restores its unread stored keys', async () => {
+    const runtime = await freshRetentionRuntime();
+    runtime.registerExtension({ id: eventsId, name: 'Without store' });
+    runtime.setState(eventsId, 'live', 'latest');
+    runtime.unregisterExtension(eventsId, { preserveData: true });
+    runtime.setStateStore(memoryStateStore({ [eventsId]: { live: 'stale', stored: true } }));
+    runtime.registerExtension({ id: eventsId, name: 'With store' });
+    assert.equal(runtime.getState(eventsId, 'live'), 'latest');
+    assert.equal(runtime.getState(eventsId, 'stored'), true);
 });
 
 test('requests a permission and resolves it after approval', () => {

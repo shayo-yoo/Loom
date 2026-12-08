@@ -1,6 +1,26 @@
 # Project State
 
-## Confirmed Baseline
+## 当前状态 — 2026-12-08 / 0.42.1
+
+- 已完成本轮首增量：停用/重载保留数据、pending 授权快照修复、本机验收参数化与夹具安全恢复。
+- 本轮闭环 L-001/L-002；其他差距及迁移边界见 [复验登记](reviews/REVIEW-20261208-002.md)，原 24 项 OPEN 评估保留为历史快照。
+- 实测：Node 328/328、ST 1.18.0 隔离环境 Chrome 246/246，均 exit 0。新增保留断言覆盖无关授权保存、整页刷新后启用和重载。
+- 当前项目版本 0.42.1；验收使用临时依赖及独立 dataRoot，未部署到原酒馆用户，未改其数据或配置。
+- [本轮变更 CHG-20261208-052](history/recent/CHG-20261208-052.md)；[浏览器完整证据](reviews/evidence/VERIFY-20261208-052-browser.log)。
+
+以下保留此前状态与累积记录；与本节冲突的版本、测试计数和问题状态，以本节及复验登记为准。
+
+
+## Latest Review / Migration Context (2026-12-08)
+
+- The user confirmed this project was developed on another device and moved here by copying and pasting its project folder. Current workspace: E:/DSH/Loom. That does not establish that the host installation, user data, tools, directory junction or services were migrated too; their current locations and state remain to be confirmed.
+- The [review and migration issue register](<reviews/REVIEW-20261208-001.md>) tracks 24 OPEN implementation/contract/documentation issues, five migration checks and four verification gaps. Recording them does not fix them or approve a new architecture.
+- Current review evidence: 306/306 unit tests passed and targeted in-memory probes reproduced several issues. The expected 8100 endpoint returned connect ECONNREFUSED 127.0.0.1:8100; this is an unavailable verification address, not proof that host features are unimplemented or that no host exists on this device.
+- The old ST directory/version and the 220-check browser result below are historical environment records, not a current-machine acceptance result. The browser harness also has hard-coded old data paths; changing only its URL/Chrome environment variables is insufficient for disk checks and cleanup.
+- The accumulated implementation/risk bullets below contain stale or conflicting statements (tracked as L-024). Consult the dated review for current evidence boundaries; original history is retained pending a separate reconciliation.
+- This is a DOCS-only increment: runtime code, host configuration, user data, test scripts and runtime version 0.42.0 are unchanged. See the [change record](<history/recent/CHG-20261208-051.md>).
+
+## Historical Baseline (recorded before this migration review)
 
 - Loom is a framework project intended to run as an extension in SillyTavern.
 - The workspace initially contained only the total requirements, Core requirements, UI requirements, shared interface agreement, and `AGENTS.md`.
@@ -45,7 +65,7 @@ The summary is delivered in the conversation; the change record stays a technica
 
 ## Open Work / Risks
 
-- Runtime 0.42.0 is verified in a real browser: `npm run verify:browser` drives headless Chrome over the DevTools protocol against SillyTavern on port 8100 and passes 220 checks. Unit tests: 306 passing. Coverage includes the bundled index, `hello-loom` activation, a user install persisted across a real page reload, disabling a package and boot skipping it (persisted across a reload), reloading a package, a pasted script that registers a capability, survives a reload, can be disabled/enabled and is deleted, the world-book manager paging/searching a twelve-entry book and saving through its own DOM, Loom button layout (no `min-content` collapse), a 390px phone pass that asserts the panel is full-height and hit-testable, character card creation/deletion on disk (including the retained chat directory), a rename that rewrites a bound card's `extensions.world` on request, extension state surviving a reload, dependency-ordered startup, consent prompts with contract summaries (scoped per request), keyed reconciliation keeping elements and focus, controlled `tabs`/`modal`, `chat.append`/`edit`/`delete` on a scratch character's chat (including the `.jsonl` on disk), `characters.update` (including the PNG's V2 `data` block), the whole world-book lifecycle including export/import round-trips, `chat.send` writing a user turn with macros expanded on a scratch chat, and `chat.input.set` filling and appending to the composer. A human visual review of layout still only exists for 0.7.0; the mobile pass is synthetic (CDP emulation), not a real device.
+- Historical browser verification record (not rerun on the current device): Runtime 0.42.0 is verified in a real browser: `npm run verify:browser` drives headless Chrome over the DevTools protocol against SillyTavern on port 8100 and passes 220 checks. Unit tests: 306 passing. Coverage includes the bundled index, `hello-loom` activation, a user install persisted across a real page reload, disabling a package and boot skipping it (persisted across a reload), reloading a package, a pasted script that registers a capability, survives a reload, can be disabled/enabled and is deleted, the world-book manager paging/searching a twelve-entry book and saving through its own DOM, Loom button layout (no `min-content` collapse), a 390px phone pass that asserts the panel is full-height and hit-testable, character card creation/deletion on disk (including the retained chat directory), a rename that rewrites a bound card's `extensions.world` on request, extension state surviving a reload, dependency-ordered startup, consent prompts with contract summaries (scoped per request), keyed reconciliation keeping elements and focus, controlled `tabs`/`modal`, `chat.append`/`edit`/`delete` on a scratch character's chat (including the `.jsonl` on disk), `characters.update` (including the PNG's V2 `data` block), the whole world-book lifecycle including export/import round-trips, `chat.send` writing a user turn with macros expanded on a scratch chat, and `chat.input.set` filling and appending to the composer. A human visual review of layout still only exists for 0.7.0; the mobile pass is synthetic (CDP emulation), not a real device.
 - Manifests are discovered only by the host: there is no on-disk scan, and `importExtension` trusts the module's declared id. Dynamically imported module code cannot be unloaded from the browser module registry, so disabling is logical and a page reload is the only physical reset.
 - Scripts are module source stored in SillyTavern settings and re-run on boot when enabled; they share the extension trust boundary and are not sandboxed. A disabled script stays in the list, and a very large script bloats the settings payload.
 - Third-party code can register itself through `LoomUI.registerExternal`, which shows a prompt and persists the user's decision (`external` origin). This is a cooperative gate, not a sandbox: bypassing it and calling the global runtime directly is not prevented — consistent with the project's "local loader, not hostile-code boundary" scope.

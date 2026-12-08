@@ -317,14 +317,14 @@ async function setExtensionEnabled(identity, enabled) {
     if (!enabled) {
         // Idempotent: disabling something that is already unloaded only records
         // the choice, so a double click cannot reach the host.
-        if (state) runtime?.unloadExtension?.(source.id);
+        if (state) runtime?.unloadExtension?.(source.id, { preserveData: true });
         persistDisabledIds([...disabledIds, source.id ?? identity]);
     } else {
         persistDisabledIds(disabledIds.filter(id => id !== (source.id ?? identity)));
         // Enabling must work whether the extension is unregistered, inactive, or
         // failed: unload first (idempotent) so a stale loader record cannot make
         // the re-import fail with "already loaded", then import from the source.
-        if (source.id) runtime?.unloadExtension?.(source.id);
+        if (source.id) runtime?.unloadExtension?.(source.id, { preserveData: true });
         await importSource(source);
     }
     renderInstaller();
@@ -342,7 +342,7 @@ async function setExtensionEnabled(identity, enabled) {
 async function reloadExtension(identity) {
     const source = findSource(identity);
     if (!source) throw new Error(`未找到扩展：${identity}`);
-    if (source.id) runtime?.unloadExtension?.(source.id);
+    if (source.id) runtime?.unloadExtension?.(source.id, { preserveData: true });
     persistDisabledIds(disabledIds.filter(id => id !== (source.id ?? identity)));
 
     const entry = source.bundled
@@ -378,7 +378,7 @@ async function rescanExtensions() {
         // the loader refuses a second import ("already loaded"). Unload first, which
         // is the same idempotent path enabling a package uses.
         if (source.id && runtime?.listExtensions?.().some(entry => entry.id === source.id)) {
-            runtime.unloadExtension?.(source.id);
+            runtime.unloadExtension?.(source.id, { preserveData: true });
         }
         await importSource(source);
     }
@@ -495,13 +495,13 @@ async function setScriptEnabled(id, enabled) {
         // Enabling must work whether the script is unregistered, inactive or failed.
         // Without the unload a stale registration makes the import fail with
         // "Extension is already loaded" (same class of bug as re-enabling a package).
-        runtime?.unloadExtension?.(id);
+        runtime?.unloadExtension?.(id, { preserveData: true });
         const result = await runScript(next);
         if (result?.state === 'failed' || result?.error) {
             throw new Error(`脚本运行失败：${result?.error?.message ?? '未知错误'}`);
         }
     } else {
-        runtime?.unloadExtension?.(id);
+        runtime?.unloadExtension?.(id, { preserveData: true });
     }
     const list = [...scripts];
     list[index] = next;
@@ -516,7 +516,7 @@ async function updateScript(id, source) {
     const previous = scripts[index];
     const next = { ...previous, source: String(source ?? '').trim() };
     if (!next.source) throw new Error('脚本内容为空。');
-    runtime?.unloadExtension?.(id);
+    runtime?.unloadExtension?.(id, { preserveData: true });
     const result = await runScript(next);
     if (result?.state === 'failed' || result?.error) {
         // Keep the known-good source running and report the failure.
@@ -817,7 +817,7 @@ function mountScriptSection() {
                 run.disabled = true;
                 const record = scripts.find(script => script.id === run.dataset.scriptRun);
                 if (record) {
-                    runtime?.unloadExtension?.(record.id);
+                    runtime?.unloadExtension?.(record.id, { preserveData: true });
                     const result = await runScript(record);
                     if (result?.state === 'failed') throw new Error(result.error?.message ?? '运行失败');
                 }

@@ -27,8 +27,28 @@ docs/engineering-governance/  架构、API、变更记录与项目状态
 
 ```bash
 npm test                 # 单元测试（无需浏览器）
-npm run verify:browser   # 端到端验证（需要酒馆运行在 8100）
+npm run verify:browser   # 端到端验证（先配置下述宿主路径和用户）
 npm run extensions:index # 重新生成扩展索引
 ```
 
+真实浏览器验收需要先运行 SillyTavern、初始化目标用户，并把 Loom 安装到该用户可见的扩展目录。推荐使用独立数据目录；脚本会创建并删除角色、聊天、世界书夹具，以及暂时修改权限、安装记录和设置。
+
+PowerShell 示例（路径和用户名按本机实际情况填写）：
+
+```powershell
+$env:LOOM_ST_ROOT = 'D:/APP/SilylTavern'
+$env:LOOM_ST_USER = 'default-user'
+$env:LOOM_ST_DATA_ROOT = 'C:/Temp/loom-acceptance/data'
+$env:LOOM_ST_URL = 'http://127.0.0.1:5817/'
+npm run verify:browser
+```
+
+`LOOM_ST_ROOT` 必须是绝对路径，`LOOM_ST_USER` 必须是单段用户目录名。`LOOM_ST_DATA_ROOT` 可省略，此时读取酒馆配置中简单的顶层 `dataRoot` 标量；相对路径以酒馆根目录解析，复杂 YAML 需显式指定绝对数据目录。`LOOM_ST_URL` 默认 `http://127.0.0.1:8100/`；Chrome 默认使用 Windows 标准安装位置，可用 `LOOM_CHROME` 指定可执行文件，`LOOM_CDP_PORT` 和 `LOOM_MANIFEST_URL` 可覆盖调试端口和清单地址。
+
+脚本会核对登录用户与运行宿主的数据目录，拒绝夹具占用和数据目录中的符号链接/联接；仅清理本轮随机夹具，并通过宿主 API 恢复原 Loom 设置、世界书选择、persona 绑定和活跃会话，最后核对落盘结果。中断或宿主错误会明确记录失败，隔离数据目录仍是推荐的验收方式。
+
 写扩展请从 [docs/guides/writing-an-extension.md](docs/guides/writing-an-extension.md) 开始。
+
+### 本机浏览器验收前提
+
+独立 dataRoot 的用户需要先完成 SillyTavern 的首次使用引导。宿主仍会发现安装目录内的全局第三方插件；如有插件阻塞初始化，可在该验收用户中停用无关插件后复验。本轮 0.42.1 在 ST 1.18.0 隔离用户中通过 246 项浏览器检查；原安装的依赖修复和已有用户上线不包含在此次验证范围内。详见 [本轮记录](docs/engineering-governance/history/recent/CHG-20261208-052.md)。

@@ -3,12 +3,14 @@ import { createExtensionLoader } from './loader.js';
 const EXTENSION_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
 const PERMISSION_PATTERN = /^[a-z0-9][a-z0-9._:-]*$/i;
 const EVENT_NAME_PATTERN = /^[a-z0-9][a-z0-9:._-]*$/i;
-const LOOM_VERSION = '0.42.0';
+const LOOM_VERSION = '0.42.1';
 const capabilityRegistry = new Map();
 const extensionRegistry = new Map();
 const eventListeners = new Map();
 const cleanupRegistry = new Map();
 const stateRegistry = new Map();
+/** Cloneable state retained across a temporary unload, including an empty namespace. */
+const retainedState = new Map();
 const permissionRegistry = new Map();
 /** Grants loaded from a persistent store, waiting for their extension to register. */
 const pendingGrants = new Map();
@@ -367,9 +369,17 @@ export function registerExtension(extension) {
         pendingGrants.delete(record.id);
         applyGrants(record.id, pending);
     }
-    // State persisted before this extension registered applies now, so the store
-    // can be attached at any point in the boot sequence.
-    if (stateStore) {
+    // A retained snapshot is authoritative for the same store, even when empty:
+    // re-reading an older snapshot could resurrect a deleted key after a failed save.
+    const retained = retainedState.get(record.id);
+    if (retained) {
+        retainedState.delete(record.id);
+        restoreStateSnapshot(record.id, retained.snapshot);
+        if (!stateRegistry.has(record.id)) stateRegistry.set(record.id, new Map());
+    }
+    // If no store had been read before the unload, still restore its untouched
+    // keys when it becomes available; live retained values win during the merge.
+    if (stateStore && retained?.store !== stateStore) {
         try {
             restoreStateSnapshot(record.id, stateStore.load(record.id));
         } catch (error) {
@@ -702,7 +712,8 @@ export function deleteState(extensionId, key) {
     const state = stateRegistry.get(extensionId);
     if (!state) return false;
     const removed = state.delete(key);
-    if (state.size === 0) stateRegistry.delete(extensionId);
+    // Keep the empty namespace until unload so preservation remembers that its
+    // last key was deliberately deleted, rather than treating it as unread state.
     if (removed) saveStateSnapshot(extensionId);
     return removed;
 }
@@ -736,10 +747,10 @@ function stateSnapshot(extensionId) {
     return Object.keys(snapshot).length > 0 ? snapshot : null;
 }
 
-function saveStateSnapshot(extensionId) {
+function saveStateSnapshot(extensionId, snapshot) {
     if (!stateStore) return;
     try {
-        const snapshot = stateSnapshot(extensionId);
+        if (snapshot === undefined) snapshot = stateSnapshot(extensionId);
         if (snapshot === null) stateStore.remove(extensionId);
         else stateStore.save(extensionId, snapshot);
     } catch (error) {
@@ -829,7 +840,14 @@ function applyGrants(extensionId, permissions) {
 function savePermissionSnapshot() {
     if (!permissionStore) return;
     try {
-        permissionStore.save(listPermissions());
+        // Pending grants belong to installed but not currently registered
+        // extensions. Saving only the live table would erase them on boot or reload.
+        const grants = new Map(pendingGrants);
+        for (const [id, permissions] of permissionRegistry) grants.set(id, permissions);
+        const snapshot = [...grants]
+            .map(([extensionId, permissions]) => ({ extensionId, permissions: [...new Set(permissions)].sort() }))
+            .sort((a, b) => a.extensionId.localeCompare(b.extensionId));
+        permissionStore.save(snapshot);
     } catch (error) {
         console.warn('[Loom] Failed to persist permission grants:', error);
     }
@@ -1074,11 +1092,16 @@ export async function executeCapability(extensionId, capabilityId, input, option
     }
 }
 
-export function unregisterExtension(extensionId) {
+/**
+ * Release an extension's runtime resources. By default its state and grants are
+ * deleted too. `{ preserveData: true }` retains only cloneable state and grants
+ * for a later registration; it never keeps capabilities, listeners or prompts.
+ * Deleting an already-unregistered extension also removes retained/stored data.
+ */
+export function unregisterExtension(extensionId, options = {}) {
     validateId(extensionId, 'Extension');
-    if (!extensionRegistry.has(extensionId)) {
-        return { removed: false, cleanupErrors: [] };
-    }
+    const removed = extensionRegistry.has(extensionId);
+    const preserveData = options?.preserveData === true;
 
     const cleanupErrors = [];
     const cleanups = cleanupRegistry.get(extensionId);
@@ -1100,11 +1123,24 @@ export function unregisterExtension(extensionId) {
         if (listeners.size === 0) eventListeners.delete(eventName);
     }
 
+    if (preserveData) {
+        // Do not flush an empty snapshot for an extension whose state has never
+        // been read. Its persistent namespace may exist before registration.
+        if (stateRegistry.has(extensionId)) {
+            const snapshot = stateSnapshot(extensionId);
+            retainedState.set(extensionId, { snapshot, store: stateStore });
+            saveStateSnapshot(extensionId, snapshot);
+        }
+        const grants = permissionRegistry.get(extensionId);
+        if (grants) pendingGrants.set(extensionId, [...grants]);
+    } else {
+        retainedState.delete(extensionId);
+        pendingGrants.delete(extensionId);
+    }
     extensionRegistry.delete(extensionId);
     stateRegistry.delete(extensionId);
     permissionRegistry.delete(extensionId);
-    pendingGrants.delete(extensionId);
-    if (stateStore) {
+    if (!preserveData && stateStore) {
         try {
             stateStore.remove(extensionId);
         } catch (error) {
@@ -1125,7 +1161,7 @@ export function unregisterExtension(extensionId) {
         if (entry.extensionId === extensionId) typeRegistry.delete(key);
     }
     savePermissionSnapshot();
-    return { removed: true, cleanupErrors };
+    return { removed, cleanupErrors };
 }
 
 function countListeners() {
