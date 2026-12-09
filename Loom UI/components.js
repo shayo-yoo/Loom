@@ -30,6 +30,17 @@ function requireRegisteredExtension(extensionId) {
     }
 }
 
+function copyDefaultValue(value) {
+    if (value === undefined || value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
+    if (typeof globalThis.structuredClone !== 'function') return value;
+    try {
+        return globalThis.structuredClone(value);
+    } catch {
+        // Builder-only metadata may contain local functions or opaque values.
+        return value;
+    }
+}
+
 function normalizeProp(name, definition, componentId) {
     if (typeof definition === 'string') {
         if (!PROP_TYPES.has(definition)) {
@@ -48,7 +59,7 @@ function normalizeProp(name, definition, componentId) {
         name,
         type,
         required: Boolean(definition.required),
-        default: definition.default,
+        default: copyDefaultValue(definition.default),
         description: typeof definition.description === 'string' ? definition.description : '',
     });
 }
@@ -60,7 +71,7 @@ function snapshotComponent(component) {
         name: component.name,
         description: component.description,
         container: component.container,
-        props: component.props.map(prop => ({ ...prop })),
+        props: component.props.map(prop => ({ ...prop, default: copyDefaultValue(prop.default) })),
         events: [...component.events],
     };
 }
@@ -168,7 +179,7 @@ export function resolveProps(component, props = {}) {
 
     for (const definition of component.props) {
         if (!Object.hasOwn(resolved, definition.name) && definition.default !== undefined) {
-            resolved[definition.name] = definition.default;
+            resolved[definition.name] = copyDefaultValue(definition.default);
         }
         if (definition.required && resolved[definition.name] === undefined) {
             throw new TypeError(`Component ${component.id} prop "${definition.name}" is required.`);

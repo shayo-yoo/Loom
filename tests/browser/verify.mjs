@@ -29,6 +29,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { loadBrowserPaths, createBrowserDataAccess } from './config.mjs';
+import { probeCompositions } from './compositions.mjs';
+import { probeCapabilityEcosystem } from './capability-ecosystem.mjs';
 
 const RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12);
 const fixtureName = label => '__loom_verify_' + RUN_ID + '_' + label + '__';
@@ -2960,6 +2962,7 @@ async function main() {
         await runProbe('ui components', probeUiComponents, cdp);
         await runProbe('component lifecycle', probeComponentLifecycle, cdp);
         await runProbe('keyed reconciliation', probeKeyedReconciliation, cdp);
+        await runProbe('compositions', page => probeCompositions(page, assertThat, RUN_ID), cdp);
         await runProbe('manifest loading', probeManifestLoading, cdp);
         await runProbe('state persistence', probeStatePersistence, cdp);
         await runProbe('chat write', probeChatWrite, cdp);
@@ -2969,6 +2972,7 @@ async function main() {
         await runProbe('world rename', probeWorldRename, cdp);
         await runProbe('rename card links', probeRenameCardLinks, cdp);
         await runProbe('extension install', probeExtensionInstall, cdp);
+        await runProbe('capability ecosystem', page => probeCapabilityEcosystem(page, assertThat, RUN_ID), cdp);
         await runProbe('world-book manager', probeWorldBookManager, cdp);
         await runProbe('character write', probeCharacterWrite, cdp);
         await runProbe('card lifecycle', probeCardLifecycle, cdp);

@@ -1,14 +1,23 @@
 import { createExtensionLoader } from './loader.js';
+import { createCapabilityExecutor, normalizeCapabilityContract } from './capabilities.js';
 
 const EXTENSION_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
 const PERMISSION_PATTERN = /^[a-z0-9][a-z0-9._:-]*$/i;
 const EVENT_NAME_PATTERN = /^[a-z0-9][a-z0-9:._-]*$/i;
-const LOOM_VERSION = '0.42.1';
+const LOOM_VERSION = '0.44.0';
 const capabilityRegistry = new Map();
 const extensionRegistry = new Map();
+/** A registration being disposed cannot create a fresh client during abort/cleanup reentry. */
+const releasingRegistrations = new Set();
+/** Only entries retained from an earlier activation may be replaced by its next hook. */
+const reactivatingCapabilities = new Map();
 const eventListeners = new Map();
 const cleanupRegistry = new Map();
 const stateRegistry = new Map();
+/** Suppress transient owner-state writes while its failed activation is disposed. */
+const rollingBackState = new Set();
+/** Owners whose persistent state namespace could not be read reliably. */
+const unknownStateOwners = new Set();
 /** Cloneable state retained across a temporary unload, including an empty namespace. */
 const retainedState = new Map();
 const permissionRegistry = new Map();
@@ -19,6 +28,10 @@ const permissionRequests = new Map();
 const requestIndexByPair = new Map();
 let permissionRequestCounter = 0;
 let permissionStore = null;
+let permissionSnapshotKnown = true;
+/** Local edits made while the persistent grant table cannot be read. */
+const unreadPermissionChanges = new Map();
+let permissionWritesSuppressed = 0;
 let stateStore = null;
 
 const JSON_TYPES = new Set(['array', 'boolean', 'null', 'number', 'object', 'string', 'integer']);
@@ -44,7 +57,7 @@ function validatePermission(permission) {
 function normalizePermissionList(permissions) {
     if (permissions === undefined) return Object.freeze([]);
     if (!Array.isArray(permissions)) throw new TypeError('Capability permissions must be an array.');
-    const unique = [...new Set(permissions.map(permission => {
+    const unique = [...new Set(Array.from(permissions, permission => {
         validatePermission(permission);
         return permission;
     }))];
@@ -319,6 +332,10 @@ function snapshotCapability(capability) {
         input: capability.input === null ? null : structuredClone(capability.input),
         output: capability.output === null ? null : structuredClone(capability.output),
         permissions: [...capability.permissions],
+        servicePermissions: [...capability.servicePermissions],
+        contractVersion: capability.contractVersion,
+        effects: [...capability.effects],
+        hostCompatibility: capability.hostCompatibility,
         errors: structuredClone(capability.errors ?? []),
         compatibility: capability.compatibility === null || capability.compatibility === undefined
             ? null
@@ -382,7 +399,9 @@ export function registerExtension(extension) {
     if (stateStore && retained?.store !== stateStore) {
         try {
             restoreStateSnapshot(record.id, stateStore.load(record.id));
+            unknownStateOwners.delete(record.id);
         } catch (error) {
+            unknownStateOwners.add(record.id);
             console.warn(`[Loom] Failed to load state for "${record.id}":`, error);
         }
     }
@@ -414,9 +433,14 @@ export function registerCapability(extensionId, capability) {
     if (schemaErrors.length) throw new TypeError(`Invalid capability schema: ${schemaErrors.join(' ')}`);
     const errors = normalizeErrorDeclarations(capability.errors);
     const compatibility = normalizeCompatibility(capability.compatibility);
+    const contract = normalizeCapabilityContract(capability);
+    const registration = extensionRegistry.get(extensionId);
+    if (releasingRegistrations.has(registration)) throw new Error('Extension runtime is being released: ' + extensionId);
 
     const key = `${extensionId}:${capability.id}`;
-    if (capabilityRegistry.has(key)) {
+    const previous = capabilityRegistry.get(key);
+    const replaceable = reactivatingCapabilities.get(registration);
+    if (previous && !replaceable?.has(previous)) {
         throw new Error(`Capability already registered: ${key}`);
     }
     const record = Object.freeze({
@@ -426,11 +450,15 @@ export function registerCapability(extensionId, capability) {
         input: capability.input === undefined ? null : structuredClone(capability.input),
         output: capability.output === undefined ? null : structuredClone(capability.output),
         permissions: normalizePermissionList(capability.permissions),
+        servicePermissions: normalizePermissionList(capability.servicePermissions),
+        ...contract,
         errors,
         compatibility,
         execute: capability.execute,
     });
     capabilityRegistry.set(key, { extensionId, capability: record });
+    replaceable?.delete(previous);
+    capabilityExecutor.revalidate();
     return snapshotCapability(record);
 }
 
@@ -655,15 +683,42 @@ export function listEvents() {
         .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function asynchronousCallbackError(code, label) {
+    const error = new TypeError(label + ' must be synchronous; asynchronous lifecycle work is not supported.');
+    error.code = code;
+    return error;
+}
+
+function rejectNativeAsync(callback, code, label) {
+    const kind = Object.prototype.toString.call(callback);
+    if (kind === '[object AsyncFunction]' || kind === '[object AsyncGeneratorFunction]') {
+        throw asynchronousCallbackError(code, label);
+    }
+}
+
+/** Private shared guard: callers keep synchronous return contracts. */
+function invokeSynchronous(callback, args, code, label, receiver = undefined) {
+    rejectNativeAsync(callback, code, label);
+    const result = Reflect.apply(callback, receiver, args);
+    if (result !== null && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function') {
+        // A dynamic thenable has already started: observing its rejection cannot
+        // cancel external work, but it must not create an unhandled rejection.
+        void Promise.resolve(result).catch(() => {});
+        throw asynchronousCallbackError(code, label);
+    }
+    return result;
+}
+
 /**
- * Register a disposal callback for an extension. Callbacks run before the
- * extension's capabilities and listeners are removed. Returns a remover.
+ * Register a synchronous disposal callback for an extension. Callbacks run before
+ * the extension's capabilities and listeners are removed. Returns a remover.
  */
 export function addCleanup(extensionId, cleanup) {
     requireRegisteredExtension(extensionId, 'registering cleanup');
     if (typeof cleanup !== 'function') {
         throw new TypeError('Cleanup must be a function.');
     }
+    rejectNativeAsync(cleanup, 'ASYNC_CLEANUP_UNSUPPORTED', 'Cleanup');
 
     if (!cleanupRegistry.has(extensionId)) cleanupRegistry.set(extensionId, new Set());
     const cleanups = cleanupRegistry.get(extensionId);
@@ -674,7 +729,7 @@ export function addCleanup(extensionId, cleanup) {
         if (!active) return false;
         active = false;
         const removed = cleanups.delete(cleanup);
-        if (cleanups.size === 0) cleanupRegistry.delete(extensionId);
+        if (cleanups.size === 0 && cleanupRegistry.get(extensionId) === cleanups) cleanupRegistry.delete(extensionId);
         return removed;
     };
 }
@@ -748,14 +803,17 @@ function stateSnapshot(extensionId) {
 }
 
 function saveStateSnapshot(extensionId, snapshot) {
-    if (!stateStore) return;
+    const registration = extensionRegistry.get(extensionId);
+    if (!stateStore || rollingBackState.has(registration) || unknownStateOwners.has(extensionId)) return;
     try {
         if (snapshot === undefined) snapshot = stateSnapshot(extensionId);
         if (snapshot === null) stateStore.remove(extensionId);
         else stateStore.save(extensionId, snapshot);
     } catch (error) {
         console.warn(`[Loom] Failed to persist state for "${extensionId}":`, error);
+        return { message: error instanceof Error ? error.message : String(error) };
     }
+    return null;
 }
 
 function restoreStateSnapshot(extensionId, snapshot) {
@@ -787,23 +845,19 @@ export function setStateStore(store) {
         }
     }
     stateStore = store ?? null;
+    unknownStateOwners.clear();
     if (!stateStore) return true;
 
     for (const extensionId of extensionRegistry.keys()) {
         try {
             restoreStateSnapshot(extensionId, stateStore.load(extensionId));
+            unknownStateOwners.delete(extensionId);
         } catch (error) {
+            unknownStateOwners.add(extensionId);
             console.warn(`[Loom] Failed to load state for "${extensionId}":`, error);
         }
     }
     return true;
-}
-
-function createFailure(code, message, details = undefined) {
-    return {
-        success: false,
-        error: { code, message, ...(details ? { details } : {}) },
-    };
 }
 
 /**
@@ -833,34 +887,104 @@ function applyGrants(extensionId, permissions) {
     for (const permission of permissions) granted.add(permission);
 }
 
-/**
- * Write the grant table through the store. Storage failures are reported but
- * never abort the grant itself: the in-memory table stays authoritative.
- */
-function savePermissionSnapshot() {
-    if (!permissionStore) return;
+function permissionSnapshotFromMemory() {
+    const grants = new Map([...pendingGrants].map(([id, permissions]) => [id, new Set(permissions)]));
+    for (const [id, permissions] of permissionRegistry) grants.set(id, permissions);
+    return grants;
+}
+
+function serializePermissionSnapshot(grants) {
+    return [...grants]
+        .filter(([, permissions]) => permissions.size > 0)
+        .map(([extensionId, permissions]) => ({ extensionId, permissions: [...new Set(permissions)].sort() }))
+        .sort((a, b) => a.extensionId.localeCompare(b.extensionId));
+}
+
+function recordPermissionChange(extensionId, permission, granted) {
+    if (permissionSnapshotKnown) return;
+    let change = unreadPermissionChanges.get(extensionId);
+    if (!change) {
+        change = { clear: false, permissions: new Map() };
+        unreadPermissionChanges.set(extensionId, change);
+    }
+    change.permissions.set(permission, granted);
+}
+
+function recordPermissionClear(extensionId) {
+    if (!permissionSnapshotKnown) unreadPermissionChanges.set(extensionId, { clear: true, permissions: new Map() });
+}
+
+function cloneUnreadPermissionChanges() {
+    return new Map([...unreadPermissionChanges].map(([id, change]) => [id, {
+        clear: change.clear,
+        permissions: new Map(change.permissions),
+    }]));
+}
+
+function reconcilePermissionSnapshot(rawSnapshot) {
+    const grants = new Map();
+    for (const { extensionId, permissions } of rawSnapshot) grants.set(extensionId, new Set(permissions));
+    for (const [id, permissions] of permissionSnapshotFromMemory()) {
+        if (!grants.has(id)) grants.set(id, new Set());
+        for (const permission of permissions) grants.get(id).add(permission);
+    }
+    for (const [id, change] of unreadPermissionChanges) {
+        if (change.clear) grants.set(id, new Set());
+        if (!grants.has(id)) grants.set(id, new Set());
+        for (const [permission, granted] of change.permissions) {
+            if (granted) grants.get(id).add(permission);
+            else grants.get(id).delete(permission);
+        }
+        if (grants.get(id).size === 0) grants.delete(id);
+    }
+
+    const knownIds = new Set([...permissionRegistry.keys(), ...pendingGrants.keys(), ...grants.keys()]);
+    for (const id of knownIds) {
+        const permissions = grants.get(id);
+        permissionRegistry.delete(id);
+        pendingGrants.delete(id);
+        if (!permissions?.size) continue;
+        if (extensionRegistry.has(id)) permissionRegistry.set(id, new Set(permissions));
+        else pendingGrants.set(id, [...permissions]);
+    }
+    unreadPermissionChanges.clear();
+    permissionSnapshotKnown = true;
+    capabilityExecutor.revalidate();
+}
+
+function readPermissionSnapshot() {
+    if (!permissionStore) {
+        permissionSnapshotKnown = true;
+        return { snapshot: [], error: null };
+    }
     try {
-        // Pending grants belong to installed but not currently registered
-        // extensions. Saving only the live table would erase them on boot or reload.
-        const grants = new Map(pendingGrants);
-        for (const [id, permissions] of permissionRegistry) grants.set(id, permissions);
-        const snapshot = [...grants]
-            .map(([extensionId, permissions]) => ({ extensionId, permissions: [...new Set(permissions)].sort() }))
-            .sort((a, b) => a.extensionId.localeCompare(b.extensionId));
-        permissionStore.save(snapshot);
+        return { snapshot: normalizeGrantSnapshot(permissionStore.load()), error: null };
     } catch (error) {
-        console.warn('[Loom] Failed to persist permission grants:', error);
+        permissionSnapshotKnown = false;
+        console.warn('[Loom] Failed to load permission grants:', error);
+        return { snapshot: null, error: { message: error instanceof Error ? error.message : String(error) } };
     }
 }
 
-function loadGrantSnapshot() {
-    if (!permissionStore) return [];
-    try {
-        return normalizeGrantSnapshot(permissionStore.load());
-    } catch (error) {
-        console.warn('[Loom] Failed to load permission grants:', error);
-        return [];
+/**
+ * Write the grant table through the store. If its current snapshot is unknown,
+ * read and merge it first; a failed read must never be replaced by a partial table.
+ */
+function savePermissionSnapshot() {
+    if (!permissionStore || permissionWritesSuppressed > 0) return null;
+    if (!permissionSnapshotKnown) {
+        const loaded = readPermissionSnapshot();
+        if (loaded.error) return loaded.error;
+        reconcilePermissionSnapshot(loaded.snapshot);
     }
+    try {
+        permissionStore.save(serializePermissionSnapshot(permissionSnapshotFromMemory()));
+    } catch (error) {
+        console.warn('[Loom] Failed to persist permission grants:', error);
+        return { message: error instanceof Error ? error.message : String(error) };
+    }
+    unreadPermissionChanges.clear();
+    return null;
 }
 
 /**
@@ -879,15 +1003,12 @@ export function setPermissionStore(store) {
         }
     }
     permissionStore = store ?? null;
-    pendingGrants.clear();
+    permissionSnapshotKnown = permissionStore === null;
     if (!permissionStore) return true;
 
-    for (const { extensionId, permissions } of loadGrantSnapshot()) {
-        // Registered extensions get their grants immediately; the rest are
-        // applied when they register, so boot order does not matter.
-        if (extensionRegistry.has(extensionId)) applyGrants(extensionId, permissions);
-        else pendingGrants.set(extensionId, permissions);
-    }
+    const loaded = readPermissionSnapshot();
+    if (loaded.error) return true;
+    reconcilePermissionSnapshot(loaded.snapshot);
     return true;
 }
 
@@ -905,6 +1026,7 @@ export function grantPermission(extensionId, permission) {
     validatePermission(permission);
     if (!permissionRegistry.has(extensionId)) permissionRegistry.set(extensionId, new Set());
     permissionRegistry.get(extensionId).add(permission);
+    recordPermissionChange(extensionId, permission, true);
     savePermissionSnapshot();
     return true;
 }
@@ -913,10 +1035,12 @@ export function revokePermission(extensionId, permission) {
     requireRegisteredExtension(extensionId, 'revoking permissions');
     validatePermission(permission);
     const granted = permissionRegistry.get(extensionId);
-    if (!granted) return false;
-    const removed = granted.delete(permission);
-    if (granted.size === 0) permissionRegistry.delete(extensionId);
-    if (removed) savePermissionSnapshot();
+    const wasUnknown = !permissionSnapshotKnown;
+    const removed = granted?.delete(permission) ?? false;
+    if (granted?.size === 0) permissionRegistry.delete(extensionId);
+    recordPermissionChange(extensionId, permission, false);
+    capabilityExecutor.revalidate();
+    if (removed || wasUnknown) savePermissionSnapshot();
     return removed;
 }
 
@@ -1016,80 +1140,190 @@ export function resolvePermissionRequest(requestId, options = {}) {
     return { requestId, status, extensionId: request.extensionId, permission: request.permission };
 }
 
-/**
- * Execute a capability through its public contract.
- *
- * `options.caller` names the extension making the call; it defaults to the
- * capability owner (a self-call). Cross-extension calls should pass an explicit
- * caller so permission checks and caller-scoped behaviour attribute correctly.
- *
- * Order of checks: ids -> capability lookup -> caller registration -> input
- * schema -> declared permissions -> handler -> output schema. Declared
- * permissions are enforced here rather than inside each handler, so a capability
- * cannot accidentally run without the grant it advertised.
- */
-export async function executeCapability(extensionId, capabilityId, input, options = {}) {
-    try {
-        validateId(extensionId, 'Extension');
-        validateId(capabilityId, 'Capability');
-    } catch (error) {
-        return createFailure('INVALID_ID', error.message);
-    }
+/** Compatibility entry: caller is self-reported in this shared page realm. */
+export function executeCapability(extensionId, capabilityId, input, options = {}) {
+    return capabilityExecutor.execute(extensionId, capabilityId, input, options);
+}
 
-    const caller = options?.caller ?? extensionId;
-    try {
-        validateId(caller, 'Caller extension');
-    } catch (error) {
-        return createFailure('INVALID_ID', error.message);
-    }
+/** Inspect availability, exact contract compatibility and current authorization without executing. */
+export function inspectCapability(extensionId, capabilityId, options = {}) {
+    return capabilityExecutor.inspect(extensionId, capabilityId, options);
+}
 
-    const entry = capabilityRegistry.get(`${extensionId}:${capabilityId}`);
-    if (!entry) return createFailure('CAPABILITY_NOT_FOUND', `Capability not found: ${extensionId}:${capabilityId}`);
+/** Bind controlled calls and owner state to the current runtime generation. */
+export function createCapabilityClient(owner) {
+    return capabilityExecutor.createClient(owner);
+}
 
-    const { capability } = entry;
-    if (!extensionRegistry.has(caller)) {
-        return createFailure('CALLER_NOT_FOUND', `Caller extension is not registered: ${caller}`);
-    }
-    // Capability contracts are JSON, and JSON has no `undefined`: a call that
-    // omits the input argument means "no input", which is `null`. Without this,
-    // `executeCapability('host', 'worlds.list')` failed on a null-input schema.
-    const capabilityInput = input === undefined ? null : input;
-    if (capability.input) {
-        const errors = validateSchema(capabilityInput, capability.input);
-        if (errors.length) return createFailure('INVALID_INPUT', 'Capability input did not match its schema.', errors);
-    }
+function beginCapabilityActivation(id, replaceRetained) {
+    const registration = getRegistration(id);
+    if (replaceRetained) reactivatingCapabilities.set(registration,
+        new Set([...capabilityRegistry.values()].filter(entry => entry.extensionId === id)));
+}
 
-    if (capability.permissions.length > 0) {
-        const missing = capability.permissions.filter(permission => !checkPermission(caller, permission));
-        if (missing.length > 0) {
-            return createFailure(
-                'PERMISSION_DENIED',
-                `Extension "${caller}" does not hold the permissions required by ${extensionId}:${capabilityId}.`,
-                { caller, target: extensionId, capabilityId, missing },
-            );
+function endCapabilityActivation(registration) {
+    reactivatingCapabilities.delete(registration);
+}
+
+function withRegistrationRelease(registration, operation) {
+    const ownsGuard = registration && !releasingRegistrations.has(registration);
+    if (ownsGuard) releasingRegistrations.add(registration);
+    try { return operation(); }
+    finally { if (ownsGuard) releasingRegistrations.delete(registration); }
+}
+
+/** Clear owner-scoped running resources without deleting its identity or data. */
+function releaseRuntimeResources(extensionId) {
+    const cleanupErrors = [];
+    const cleanups = cleanupRegistry.get(extensionId);
+    const listenerEntries = [...eventListeners].flatMap(([eventName, listeners]) =>
+        [...listeners].filter(record => record.extensionId === extensionId).map(record => ({ eventName, listeners, record })));
+    const capabilities = [...capabilityRegistry].filter(([, entry]) => entry.extensionId === extensionId);
+    const types = [...typeRegistry].filter(([, entry]) => entry.extensionId === extensionId);
+    const requests = [...permissionRequests].filter(([, request]) => request.extensionId === extensionId);
+
+    // Detach this generation's bucket before invoking user cleanup. A cleanup may
+    // unregister and re-register the same id, creating a new bucket in the map.
+    if (cleanups && cleanupRegistry.get(extensionId) === cleanups) cleanupRegistry.delete(extensionId);
+    capabilityExecutor.invalidate(extensionId, getRegistration(extensionId));
+    if (cleanups) {
+        for (const cleanup of [...cleanups]) {
+            try {
+                invokeSynchronous(cleanup, [], 'ASYNC_CLEANUP_UNSUPPORTED', 'Cleanup');
+            } catch (error) {
+                cleanupErrors.push({
+                    ...(typeof error?.code === 'string' ? { code: error.code } : {}),
+                    message: error instanceof Error ? error.message : String(error),
+                });
+            }
         }
     }
-
-    try {
-        const data = await capability.execute(capabilityInput, {
-            caller,
-            target: extensionId,
-            capabilityId,
-            capabilityPermissions: [...capability.permissions],
-            hasPermission: permission => checkPermission(caller, permission),
-        });
-        if (capability.output) {
-            const errors = validateSchema(data, capability.output);
-            if (errors.length) return createFailure('INVALID_OUTPUT', 'Capability output did not match its schema.', errors);
-        }
-        return { success: true, data };
-    } catch (error) {
-        // Capabilities may raise typed errors to keep a stable error code in the envelope.
-        if (error && typeof error === 'object' && typeof error.code === 'string') {
-            return createFailure(error.code, error.message || error.code, error.details);
-        }
-        return createFailure('EXECUTION_FAILED', error instanceof Error ? error.message : String(error));
+    for (const { eventName, listeners, record } of listenerEntries) {
+        if (eventListeners.get(eventName) !== listeners) continue;
+        listeners.delete(record);
+        if (listeners.size === 0 && eventListeners.get(eventName) === listeners) eventListeners.delete(eventName);
     }
+    for (const [key, entry] of capabilities) if (capabilityRegistry.get(key) === entry) capabilityRegistry.delete(key);
+    for (const [key, entry] of types) if (typeRegistry.get(key) === entry) typeRegistry.delete(key);
+    for (const [requestId, request] of requests) {
+        if (permissionRequests.get(requestId) !== request) continue;
+        permissionRequests.delete(requestId);
+        const key = requestPairKey(extensionId, request.permission);
+        if (requestIndexByPair.get(key) === requestId) requestIndexByPair.delete(key);
+    }
+    return cleanupErrors;
+}
+
+/** Private, bounded activation checkpoint: it is not a host/external transaction. */
+function createActivationCheckpoint(extensionId) {
+    requireRegisteredExtension(extensionId, 'activating an extension');
+    let stateReadError = null;
+    const retryStateRead = unknownStateOwners.has(extensionId) || !stateRegistry.has(extensionId);
+    // An existing memory map is not a complete snapshot when a store read failed.
+    if (stateStore && retryStateRead) {
+        try {
+            restoreStateSnapshot(extensionId, stateStore.load(extensionId));
+            unknownStateOwners.delete(extensionId);
+            if (!stateRegistry.has(extensionId)) stateRegistry.set(extensionId, new Map());
+            saveStateSnapshot(extensionId);
+        } catch (error) {
+            unknownStateOwners.add(extensionId);
+            stateReadError = { code: 'STATE_STORE_SNAPSHOT_FAILED', message: error instanceof Error ? error.message : String(error) };
+        }
+    }
+    let permissionReadError = null;
+    if (permissionStore && !permissionSnapshotKnown) {
+        const loaded = readPermissionSnapshot();
+        if (loaded.error) permissionReadError = { code: 'PERMISSION_STORE_SNAPSHOT_FAILED', ...loaded.error };
+        else {
+            reconcilePermissionSnapshot(loaded.snapshot);
+            savePermissionSnapshot();
+        }
+    }
+    const state = new Map();
+    const skippedStateKeys = [];
+    for (const [key, value] of stateRegistry.get(extensionId) ?? []) {
+        try {
+            state.set(key, structuredClone(value));
+        } catch {
+            skippedStateKeys.push(key);
+        }
+    }
+    return {
+        registration: extensionRegistry.get(extensionId),
+        state,
+        stateReadError,
+        permissionReadError,
+        permissionChanges: cloneUnreadPermissionChanges(),
+        skippedStateKeys,
+        grants: [...(permissionRegistry.get(extensionId) ?? [])],
+        pendingGrants: pendingGrants.has(extensionId) ? [...pendingGrants.get(extensionId)] : null,
+        requests: [...permissionRequests.values()]
+            .filter(request => request.extensionId === extensionId)
+            .map(request => ({ ...request })),
+    };
+}
+
+function rollbackActivation(extensionId, checkpoint) {
+    return withRegistrationRelease(checkpoint.registration, () => rollbackActivationData(extensionId, checkpoint));
+}
+
+function rollbackActivationData(extensionId, checkpoint) {
+    // UI/Host own their resources through these cleanup callbacks. They must run
+    // before restoring data, since disposal is allowed to update state/grants.
+    let cleanupErrors;
+    rollingBackState.add(checkpoint.registration);
+    permissionWritesSuppressed += 1;
+    try {
+        cleanupErrors = releaseRuntimeResources(extensionId);
+    } finally {
+        rollingBackState.delete(checkpoint.registration);
+        permissionWritesSuppressed -= 1;
+    }
+    const restoreErrors = [];
+    if (extensionRegistry.get(extensionId) !== checkpoint.registration) {
+        restoreErrors.push({ code: 'EXTENSION_REGISTRATION_CHANGED', message: 'The extension registration changed during activation; rollback left the replacement untouched.' });
+        const permissionError = savePermissionSnapshot();
+        if (permissionError) restoreErrors.push({ code: 'PERMISSION_STORE_RESTORE_FAILED', ...permissionError });
+        return { cleanupErrors, restoreErrors, skippedStateKeys: checkpoint.skippedStateKeys };
+    }
+
+    // Restore the checkpoint even when the persistent read was unavailable, but
+    // never write a partial namespace back over an unread store snapshot.
+    stateRegistry.set(extensionId, new Map(checkpoint.state));
+    if (checkpoint.grants.length > 0) permissionRegistry.set(extensionId, new Set(checkpoint.grants));
+    else permissionRegistry.delete(extensionId);
+    if (checkpoint.pendingGrants === null) pendingGrants.delete(extensionId);
+    else pendingGrants.set(extensionId, [...checkpoint.pendingGrants]);
+
+    for (const [requestId, request] of [...permissionRequests]) {
+        if (request.extensionId !== extensionId) continue;
+        permissionRequests.delete(requestId);
+        const key = requestPairKey(extensionId, request.permission);
+        if (requestIndexByPair.get(key) === requestId) requestIndexByPair.delete(key);
+    }
+    for (const request of checkpoint.requests) {
+        permissionRequests.set(request.id, { ...request });
+        requestIndexByPair.set(requestPairKey(extensionId, request.permission), request.id);
+    }
+
+    const priorPermissionChange = checkpoint.permissionChanges.get(extensionId);
+    if (priorPermissionChange) unreadPermissionChanges.set(extensionId, {
+        clear: priorPermissionChange.clear,
+        permissions: new Map(priorPermissionChange.permissions),
+    });
+    else unreadPermissionChanges.delete(extensionId);
+
+    if (checkpoint.stateReadError) {
+        restoreErrors.push(checkpoint.stateReadError);
+    } else {
+        const stateError = saveStateSnapshot(extensionId);
+        if (stateError) restoreErrors.push({ code: 'STATE_STORE_RESTORE_FAILED', ...stateError });
+    }
+    if (checkpoint.permissionReadError) restoreErrors.push(checkpoint.permissionReadError);
+    const permissionError = savePermissionSnapshot();
+    if (permissionError) restoreErrors.push({ code: 'PERMISSION_STORE_RESTORE_FAILED', ...permissionError });
+    return { cleanupErrors, restoreErrors, skippedStateKeys: checkpoint.skippedStateKeys };
 }
 
 /**
@@ -1100,68 +1334,46 @@ export async function executeCapability(extensionId, capabilityId, input, option
  */
 export function unregisterExtension(extensionId, options = {}) {
     validateId(extensionId, 'Extension');
-    const removed = extensionRegistry.has(extensionId);
+    const registration = extensionRegistry.get(extensionId) ?? null;
+    const removed = registration !== null;
     const preserveData = options?.preserveData === true;
 
-    const cleanupErrors = [];
-    const cleanups = cleanupRegistry.get(extensionId);
-    if (cleanups) {
-        for (const cleanup of [...cleanups]) {
+    return withRegistrationRelease(registration, () => {
+        const cleanupErrors = releaseRuntimeResources(extensionId);
+        if ((extensionRegistry.get(extensionId) ?? null) !== registration) {
+            return { removed, cleanupErrors };
+        }
+
+        if (preserveData) {
+            // Do not flush an empty snapshot for an extension whose state has never
+            // been read. Its persistent namespace may exist before registration.
+            if (stateRegistry.has(extensionId)) {
+                const snapshot = stateSnapshot(extensionId);
+                retainedState.set(extensionId, { snapshot, store: stateStore });
+                saveStateSnapshot(extensionId, snapshot);
+            }
+            const grants = permissionRegistry.get(extensionId);
+            if (grants) pendingGrants.set(extensionId, [...grants]);
+        } else {
+            retainedState.delete(extensionId);
+            pendingGrants.delete(extensionId);
+            recordPermissionClear(extensionId);
+        }
+        extensionRegistry.delete(extensionId);
+        if (!preserveData) unknownStateOwners.delete(extensionId);
+        stateRegistry.delete(extensionId);
+        permissionRegistry.delete(extensionId);
+        if (!preserveData && stateStore) {
             try {
-                cleanup();
+                stateStore.remove(extensionId);
             } catch (error) {
-                cleanupErrors.push({ message: error instanceof Error ? error.message : String(error) });
+                console.warn(`[Loom] Failed to remove persisted state for "${extensionId}":`, error);
             }
         }
-        cleanupRegistry.delete(extensionId);
-    }
-
-    for (const [eventName, listeners] of eventListeners) {
-        for (const record of [...listeners]) {
-            if (record.extensionId === extensionId) listeners.delete(record);
-        }
-        if (listeners.size === 0) eventListeners.delete(eventName);
-    }
-
-    if (preserveData) {
-        // Do not flush an empty snapshot for an extension whose state has never
-        // been read. Its persistent namespace may exist before registration.
-        if (stateRegistry.has(extensionId)) {
-            const snapshot = stateSnapshot(extensionId);
-            retainedState.set(extensionId, { snapshot, store: stateStore });
-            saveStateSnapshot(extensionId, snapshot);
-        }
-        const grants = permissionRegistry.get(extensionId);
-        if (grants) pendingGrants.set(extensionId, [...grants]);
-    } else {
-        retainedState.delete(extensionId);
-        pendingGrants.delete(extensionId);
-    }
-    extensionRegistry.delete(extensionId);
-    stateRegistry.delete(extensionId);
-    permissionRegistry.delete(extensionId);
-    if (!preserveData && stateStore) {
-        try {
-            stateStore.remove(extensionId);
-        } catch (error) {
-            console.warn(`[Loom] Failed to remove persisted state for "${extensionId}":`, error);
-        }
-    }
-    // Drop open prompts for the extension that just went away; answering them
-    // would grant a permission nothing can use.
-    for (const [requestId, request] of [...permissionRequests]) {
-        if (request.extensionId !== extensionId) continue;
-        permissionRequests.delete(requestId);
-        requestIndexByPair.delete(requestPairKey(extensionId, request.permission));
-    }
-    for (const [key, entry] of capabilityRegistry) {
-        if (entry.extensionId === extensionId) capabilityRegistry.delete(key);
-    }
-    for (const [key, entry] of typeRegistry) {
-        if (entry.extensionId === extensionId) typeRegistry.delete(key);
-    }
-    savePermissionSnapshot();
-    return { removed, cleanupErrors };
+        savePermissionSnapshot();
+        capabilityExecutor.revalidate();
+        return { removed, cleanupErrors };
+    });
 }
 
 function countListeners() {
@@ -1196,8 +1408,38 @@ export function getRuntimeInfo() {
     });
 }
 
+function getRegistration(extensionId) {
+    return extensionRegistry.get(extensionId) ?? null;
+}
+
+const capabilityExecutor = createCapabilityExecutor({
+    getRegistration,
+    isReleasing: registration => releasingRegistrations.has(registration),
+    getExtensionState: id => extensionLoader.getExtensionState(id),
+    getCapability: (target, id) => capabilityRegistry.get(`${target}:${id}`),
+    assertRuntimeRegistration: id => requireRegisteredExtension(id, 'creating a capability client'),
+    validateId,
+    validateSchema,
+    checkPermission,
+    snapshotCapability,
+    emit,
+    getState,
+    setState,
+    deleteState,
+});
+
 const extensionLoader = createExtensionLoader({
+    beginCapabilityActivation,
+    endCapabilityActivation,
+    isReleasing: registration => releasingRegistrations.has(registration),
+    invalidateCapabilityClients: (id, registration) => withRegistrationRelease(registration,
+        () => capabilityExecutor.invalidate(id, registration)),
+    revalidateCapabilityCalls: () => capabilityExecutor.revalidate(),
+    createActivationCheckpoint,
+    rollbackActivation,
+    invokeSynchronous,
     registerExtension,
+    getRegistration,
     unregisterExtension,
     listExtensions,
     requestPermission,
@@ -1230,6 +1472,8 @@ const api = Object.freeze({
     listTypes,
     getType,
     executeCapability,
+    inspectCapability,
+    createCapabilityClient,
     subscribe,
     emit,
     listEvents,

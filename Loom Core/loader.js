@@ -68,7 +68,7 @@ function mergeManifests(moduleManifest, explicitManifest) {
  * @returns {object} loader API, spread into `globalThis.Loom`.
  */
 export function createExtensionLoader(core) {
-    const required = ['registerExtension', 'unregisterExtension', 'listExtensions', 'requestPermission', 'emit'];
+    const required = ['registerExtension', 'getRegistration', 'unregisterExtension', 'listExtensions', 'requestPermission', 'emit', 'invokeSynchronous', 'createActivationCheckpoint', 'rollbackActivation', 'beginCapabilityActivation', 'endCapabilityActivation', 'invalidateCapabilityClients', 'revalidateCapabilityCalls', 'isReleasing'];
     for (const name of required) {
         if (typeof core?.[name] !== 'function') {
             throw new TypeError(`Extension loader requires core.${name}().`);
@@ -77,9 +77,10 @@ export function createExtensionLoader(core) {
 
     /** @type {Map<string, object>} manifest records by extension id */
     const records = new Map();
+    const dependencyHealth = new Map();
 
     function isRegistered(id) {
-        return core.listExtensions().some(extension => extension.id === id);
+        return Boolean(core.getRegistration(id));
     }
 
     /**
@@ -88,9 +89,13 @@ export function createExtensionLoader(core) {
      * assuming it is the only path that removes an extension.
      */
     function pruneRecords() {
-        for (const id of [...records.keys()]) {
-            if (!isRegistered(id)) records.delete(id);
+        for (const [id, record] of [...records]) {
+            if (!isRegistered(id) || core.getRegistration(id) !== record.registration) {
+                records.delete(id);
+                dependencyHealth.delete(id);
+            }
         }
+        refreshDependencyHealth();
     }
 
     function snapshot(record) {
@@ -101,6 +106,7 @@ export function createExtensionLoader(core) {
             state: record.state,
             entry: record.entry,
             dependencies: [...record.dependencies],
+            missingDependencies: [...(dependencyHealth.get(record.id) ?? [])],
             permissions: [...record.permissions],
             error: record.error,
         };
@@ -114,6 +120,7 @@ export function createExtensionLoader(core) {
             state: 'unmanaged',
             entry: null,
             dependencies: [],
+            missingDependencies: [],
             permissions: [],
             error: null,
         };
@@ -180,7 +187,7 @@ export function createExtensionLoader(core) {
             throw new Error(`Extension is already loaded: ${normalized.id}`);
         }
 
-        core.registerExtension({
+        const registration = core.registerExtension({
             id: normalized.id,
             name: normalized.name,
             version: normalized.version,
@@ -190,10 +197,12 @@ export function createExtensionLoader(core) {
 
         const record = {
             ...normalized,
+            registration,
             state: 'loaded',
             error: null,
         };
         records.set(normalized.id, record);
+        refreshDependencyHealth();
         emitEvent('core:extension:loaded', snapshot(record));
         return snapshot(record);
     }
@@ -201,20 +210,54 @@ export function createExtensionLoader(core) {
     function fail(record, code, message, details = undefined) {
         record.state = 'failed';
         record.error = { code, message, ...(details ? { details } : {}) };
+        core.invalidateCapabilityClients(record.id, record.registration);
+        if (core.getRegistration(record.id) !== record.registration) {
+            pruneRecords();
+            return getExtensionState(record.id);
+        }
+        refreshDependencyHealth();
+        core.revalidateCapabilityCalls();
         emitEvent('core:extension:failed', { ...snapshot(record), error: record.error });
         return snapshot(record);
     }
 
-    /**
-     * A dependency is satisfied when it is `active`, or when it is `unmanaged`.
-     * `unmanaged` means the extension was registered by bootstrap code
-     * (`registerExtension` directly, as the host adapter and UI do), so its setup
-     * already ran — treating it as unmet would make every extension that depends
-     * on the host impossible to activate. Managed dependencies must be active:
-     * `loaded`/`inactive`/`failed` are all unmet.
-     */
-    function isDependencySatisfied(state) {
-        return state === 'active' || state === 'unmanaged';
+    /** Missing direct dependencies and unavailable providers in an active chain. */
+    function missingDependencies(record, registered, visiting = new Set([record.id])) {
+        const missing = new Set();
+        for (const id of record.dependencies) {
+            const provider = records.get(id);
+            if (!registered.has(id) || core.isReleasing(core.getRegistration(id)) || (provider && provider.state !== 'active')) {
+                missing.add(id);
+                continue;
+            }
+            // A registered unmanaged bootstrap provider is already operational.
+            if (!provider) continue;
+            if (visiting.has(id)) {
+                missing.add(id);
+                continue;
+            }
+            const path = new Set(visiting);
+            path.add(id);
+            for (const unavailable of missingDependencies(provider, registered, path)) missing.add(unavailable);
+        }
+        return [...missing].sort();
+    }
+
+    function refreshDependencyHealth() {
+        const registered = new Set(core.listExtensions().map(extension => extension.id));
+        const changed = [];
+        // Update all cached values before notifying: observers may read snapshots.
+        for (const record of records.values()) {
+            const previousMissing = dependencyHealth.get(record.id);
+            const missing = missingDependencies(record, registered);
+            dependencyHealth.set(record.id, missing);
+            if (previousMissing && (missing.length !== previousMissing.length
+                || missing.some((id, index) => id !== previousMissing[index]))) {
+                changed.push({ id: record.id, missing: [...missing], previousMissing: [...previousMissing] });
+            }
+        }
+        if (changed.length) core.revalidateCapabilityCalls();
+        for (const payload of changed) emitEvent('core:extension:dependency-changed', payload);
     }
 
     /**
@@ -228,10 +271,12 @@ export function createExtensionLoader(core) {
         pruneRecords();
         const record = records.get(id);
         if (!record) throw new Error(`Extension is not loaded: ${id}`);
+        if (record.state === 'activating' || record.state === 'deactivating' || core.isReleasing(record.registration)) {
+            throw Object.assign(new Error('Extension lifecycle is already changing: ' + id), { code: 'LIFECYCLE_BUSY' });
+        }
         if (record.state === 'active') return snapshot(record);
 
-        const states = new Map(listExtensionStates().map(state => [state.id, state.state]));
-        const missing = record.dependencies.filter(dependency => !isDependencySatisfied(states.get(dependency)));
+        const missing = dependencyHealth.get(id) ?? [];
         if (missing.length > 0) {
             return fail(
                 record,
@@ -241,60 +286,115 @@ export function createExtensionLoader(core) {
             );
         }
 
-        record.error = null;
-        for (const permission of record.permissions) {
-            try {
-                core.requestPermission(id, permission, { reason: `扩展 ${record.name} 在清单中声明了该权限` });
-            } catch (error) {
-                // A permission request must never block activation.
-                record.error = {
-                    code: 'PERMISSION_REQUEST_FAILED',
-                    message: error instanceof Error ? error.message : String(error),
-                };
+        const replaceRetained = record.state === 'inactive' || record.state === 'failed';
+        record.state = 'activating';
+        core.beginCapabilityActivation(id, replaceRetained);
+        try {
+            const checkpoint = core.createActivationCheckpoint(id);
+            const snapshotError = checkpoint.stateReadError ?? checkpoint.permissionReadError;
+            if (snapshotError) {
+                const rollback = core.rollbackActivation(id, checkpoint);
+                if (core.getRegistration(id) !== record.registration) {
+                    pruneRecords();
+                    return getExtensionState(id);
+                }
+                return fail(record, 'ACTIVATION_FAILED', 'Failed to snapshot extension data: ' + snapshotError.message,
+                    { reason: snapshotError.code, rollback });
             }
-        }
-
-        if (record.activate) {
-            try {
-                record.activate({ id: record.id, name: record.name, version: record.version });
-            } catch (error) {
-                return fail(
-                    record,
-                    'ACTIVATION_FAILED',
-                    error instanceof Error ? error.message : String(error),
-                );
+            record.error = null;
+            for (const permission of record.permissions) {
+                try {
+                    core.requestPermission(id, permission, { reason: `扩展 ${record.name} 在清单中声明了该权限` });
+                } catch (error) {
+                    // A permission request must never block activation.
+                    record.error = {
+                        code: 'PERMISSION_REQUEST_FAILED',
+                        message: error instanceof Error ? error.message : String(error),
+                    };
+                }
             }
-        }
 
-        record.state = 'active';
-        emitEvent('core:extension:activated', snapshot(record));
-        return snapshot(record);
+            if (record.activate) {
+                try {
+                    core.invokeSynchronous(record.activate, [{ id: record.id, name: record.name, version: record.version }],
+                        'ASYNC_LIFECYCLE_UNSUPPORTED', 'Activation hook', record);
+                } catch (error) {
+                    if (core.getRegistration(id) !== record.registration) {
+                        pruneRecords();
+                        return getExtensionState(id);
+                    }
+                    const rollback = core.rollbackActivation(id, checkpoint);
+                    if (core.getRegistration(id) !== record.registration) {
+                        pruneRecords();
+                        return getExtensionState(id);
+                    }
+                    const details = {};
+                    if (error?.code === 'ASYNC_LIFECYCLE_UNSUPPORTED' || error?.code === 'ASYNC_CLEANUP_UNSUPPORTED') {
+                        details.reason = error.code;
+                    }
+                    if (rollback.cleanupErrors.length || rollback.restoreErrors.length || rollback.skippedStateKeys.length) {
+                        details.rollback = rollback;
+                    }
+                    return fail(record, 'ACTIVATION_FAILED', error instanceof Error ? error.message : String(error),
+                        Object.keys(details).length ? details : undefined);
+                }
+            }
+
+            if (core.getRegistration(id) !== record.registration) {
+                pruneRecords();
+                return getExtensionState(id);
+            }
+            core.endCapabilityActivation(record.registration);
+            record.state = 'active';
+            refreshDependencyHealth();
+            emitEvent('core:extension:activated', snapshot(record));
+            return snapshot(record);
+        } finally {
+            core.endCapabilityActivation(record.registration);
+        }
     }
 
     /**
-     * Run the deactivation hook and mark the extension inactive. The extension
-     * stays registered (its capabilities remain callable); use `unloadExtension`
-     * to remove it entirely.
+     * Close capability ingress and expire clients while retaining registered
+     * resources and data. The next activation may replace retained capabilities.
      */
     function deactivateExtension(id) {
         pruneRecords();
         const record = records.get(id);
         if (!record) throw new Error(`Extension is not loaded: ${id}`);
+        if (record.state === 'activating' || record.state === 'deactivating' || core.isReleasing(record.registration)) {
+            throw Object.assign(new Error('Extension lifecycle is already changing: ' + id), { code: 'LIFECYCLE_BUSY' });
+        }
         if (record.state === 'inactive') return snapshot(record);
 
+        record.state = 'deactivating';
         record.error = null;
+        core.invalidateCapabilityClients(id, record.registration);
+        if (core.getRegistration(id) !== record.registration) {
+            pruneRecords();
+            return getExtensionState(id);
+        }
+        refreshDependencyHealth();
+        core.revalidateCapabilityCalls();
         if (record.deactivate) {
             try {
-                record.deactivate({ id: record.id, name: record.name, version: record.version });
+                core.invokeSynchronous(record.deactivate, [{ id: record.id, name: record.name, version: record.version }],
+                    'ASYNC_LIFECYCLE_UNSUPPORTED', 'Deactivation hook', record);
             } catch (error) {
                 record.error = {
                     code: 'DEACTIVATION_FAILED',
                     message: error instanceof Error ? error.message : String(error),
+                    ...(error?.code === 'ASYNC_LIFECYCLE_UNSUPPORTED' ? { details: { reason: error.code } } : {}),
                 };
             }
         }
 
+        if (core.getRegistration(id) !== record.registration) {
+            pruneRecords();
+            return getExtensionState(id);
+        }
         record.state = 'inactive';
+        refreshDependencyHealth();
         emitEvent('core:extension:deactivated', snapshot(record));
         return snapshot(record);
     }
@@ -309,8 +409,14 @@ export function createExtensionLoader(core) {
         if (!record) return core.unregisterExtension(id, options);
 
         if (record.state === 'active') deactivateExtension(id);
+        if (core.getRegistration(id) !== record.registration) {
+            pruneRecords();
+            return { removed: true, cleanupErrors: [] };
+        }
         records.delete(id);
+        dependencyHealth.delete(id);
         const result = core.unregisterExtension(id, options);
+        refreshDependencyHealth();
         emitEvent('core:extension:unloaded', { id, name: record.name, removed: result.removed });
         return result;
     }
@@ -339,13 +445,35 @@ export function createExtensionLoader(core) {
      * cycle are appended at the end: activating them will fail with
      * `DEPENDENCY_MISSING`, which is the correct outcome for a cycle.
      */
-    function activationOrder() {
+    function activationOrder(selected) {
         pruneRecords();
-        const managed = [...records.keys()];
+        const managed = [...records.keys()].filter(id => selected === undefined || selected.has(id));
         const managedSet = new Set(managed);
-        const remaining = new Map(managed.map(id => [id, new Set(records.get(id).dependencies.filter(dep => managedSet.has(dep))) ]));
-        const order = [];
+        const dependencies = new Map(managed.map(id => [id, new Set()]));
 
+        // A selected extension can depend on an already-active provider which
+        // itself depends on another selected extension. Link that selected
+        // ancestor into the candidate order without activating the provider.
+        function collectSelectedAncestors(rootId, currentId, visiting) {
+            if (visiting.has(currentId)) return;
+            const current = records.get(currentId);
+            if (!current) return;
+            const path = new Set(visiting);
+            path.add(currentId);
+            for (const dependencyId of current.dependencies) {
+                const provider = records.get(dependencyId);
+                if (managedSet.has(dependencyId)) {
+                    dependencies.get(rootId).add(dependencyId);
+                    collectSelectedAncestors(rootId, dependencyId, path);
+                } else if (provider?.state === 'active' && isRegistered(dependencyId)) {
+                    collectSelectedAncestors(rootId, dependencyId, path);
+                }
+            }
+        }
+        for (const id of managed) collectSelectedAncestors(id, id, new Set());
+
+        const remaining = new Map([...dependencies].map(([id, deps]) => [id, new Set(deps)]));
+        const order = [];
         let progressed = true;
         while (progressed) {
             progressed = false;
@@ -366,13 +494,25 @@ export function createExtensionLoader(core) {
      * active and what failed, so a host can report a boot summary instead of
      * parsing exceptions.
      */
-    function startExtensions() {
+    function startExtensions({ ids } = {}) {
+        if (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !ID_PATTERN.test(id)))) {
+            throw new TypeError('startExtensions ids must be an array of valid extension ids.');
+        }
+        pruneRecords();
+        const selected = ids === undefined ? undefined : new Set(ids);
         const activated = [];
         const failed = [];
-        for (const id of activationOrder()) {
+        for (const id of selected ?? []) {
+            if (!records.has(id)) {
+                failed.push({ id, error: { code: 'EXTENSION_NOT_LOADED', message: 'Extension is not loaded: ' + id } });
+            }
+        }
+        for (const id of activationOrder(selected)) {
             const state = activateExtension(id);
-            if (state.state === 'active') activated.push(id);
-            else failed.push({ id, error: state.error });
+            if (state.state === 'active' && state.missingDependencies.length === 0) activated.push(id);
+            else failed.push({ id, error: state.state === 'active'
+                ? { code: 'DEPENDENCY_MISSING', message: 'Active extension has unavailable dependencies.', details: { missing: state.missingDependencies } }
+                : state.error });
         }
         return { activated, failed };
     }

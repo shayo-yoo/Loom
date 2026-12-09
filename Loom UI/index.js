@@ -19,7 +19,14 @@ import {
     serializeView,
 } from './views.js';
 import { serializeNode } from './view-tree.js';
-import { registerCompositeComponent } from './composite.js';
+import { copyJson } from './composite-structure.js';
+import {
+    describeCompositeComponent,
+    exportCompositeComponent,
+    importCompositeComponent,
+    registerCompositeComponent,
+    updateCompositeComponent,
+} from './composite.js';
 import {
     disposeMessageBlocks,
     listBlocks,
@@ -254,11 +261,20 @@ function cacheBustedEntry(entry, contentHash) {
     return `${url.pathname}${url.search}${fragment ? `#${fragment}` : ''}`;
 }
 
-async function importSource(source) {
+function clearInstallProblem(id) {
+    for (let index = installProblems.length - 1; index >= 0; index -= 1) {
+        if (installProblems[index].startsWith(id + ': ')) installProblems.splice(index, 1);
+    }
+}
+
+function reportInstallProblem(id, message) {
+    clearInstallProblem(id);
+    installProblems.push(id + ': ' + message);
+}
+
+async function importSource(source, { activate = true } = {}) {
     const manifest = source.manifest ? await fetchManifest(source.manifest) : null;
-    // The generated index owns the package fingerprint (manifest + entry source);
-    // pass it through so Core registers the real content identity instead of
-    // falling back to whatever the module claims.
+    // The generated index owns the package fingerprint, not the imported module.
     const manifestWithHash = manifest || source.contentHash
         ? {
             ...(manifest ?? {}),
@@ -266,40 +282,63 @@ async function importSource(source) {
             ...(source.contentHash ? { contentHash: source.contentHash } : {}),
         }
         : null;
-    const options = manifestWithHash ? { manifest: manifestWithHash } : {};
+    const options = { activate, ...(manifestWithHash ? { manifest: manifestWithHash } : {}) };
     let result;
     try {
         result = await runtime.importExtension(cacheBustedEntry(source.entry, source.contentHash), options);
     } catch (error) {
         result = { state: 'failed', error: { message: error instanceof Error ? error.message : String(error) } };
     }
+    const identity = source.id ?? result?.id ?? source.entry;
     if (result?.state === 'failed' || result?.error) {
-        installProblems.push(`${source.id ?? source.entry}: ${result?.error?.message ?? '导入失败'}`);
+        reportInstallProblem(identity, result?.error?.message ?? '导入失败');
+    } else {
+        clearInstallProblem(identity);
     }
     return result;
+}
+
+/** Start this batch plus enabled records that failed only for missing dependencies. */
+function startImported(ids) {
+    const allowed = new Set([
+        ...allSources().filter(source => source.id && !isDisabled(source.id)).map(source => source.id),
+        ...scripts.filter(script => script.enabled !== false).map(script => script.id),
+    ]);
+    const candidates = new Set(ids);
+    for (const state of runtime.listExtensionStates()) {
+        if (allowed.has(state.id) && state.state === 'failed' && state.error?.code === 'DEPENDENCY_MISSING') {
+            candidates.add(state.id);
+        }
+    }
+    if (candidates.size === 0) return;
+    const result = runtime.startExtensions({ ids: [...candidates] });
+    for (const id of result.activated) clearInstallProblem(id);
+    for (const { id, error } of result.failed) reportInstallProblem(id, error?.message ?? '启动失败');
 }
 
 async function bootExtensions() {
     if (installerBooted) return;
     installerBooted = true;
-
     installProblems.length = 0;
     installedEntries = readInstalledEntries();
     disabledIds = readDisabledIds();
     scripts = readScripts();
-
     const index = await loadBundledIndex();
     bundledSources.push(...index.sources);
     installProblems.push(...index.problems);
-
+    // All enabled identities, including script providers, precede activation.
+    const loaded = [];
     for (const source of allSources()) {
         if (source.id && isDisabled(source.id)) continue;
-        await importSource(source);
+        const result = await importSource(source, { activate: false });
+        if (result?.id && !result.error) loaded.push(result.id);
     }
     for (const script of scripts) {
-        if (script.enabled !== false) await runScript(script);
+        if (script.enabled === false) continue;
+        const result = await runScript(script, { activate: false });
+        if (result?.id && !result.error) loaded.push(result.id);
     }
-
+    startImported(loaded);
     installerReady = true;
     renderInstaller();
     renderScripts();
@@ -326,6 +365,7 @@ async function setExtensionEnabled(identity, enabled) {
         // the re-import fail with "already loaded", then import from the source.
         if (source.id) runtime?.unloadExtension?.(source.id, { preserveData: true });
         await importSource(source);
+        startImported([]);
     }
     renderInstaller();
     renderExtensionStates();
@@ -349,6 +389,7 @@ async function reloadExtension(identity) {
         ? source.entry
         : `${source.entry}${source.entry.includes('?') ? '&' : '?'}loomReload=${Date.now()}`;
     await importSource({ ...source, entry });
+    startImported([]);
     renderInstaller();
     renderExtensionStates();
     return entry;
@@ -370,18 +411,17 @@ async function rescanExtensions() {
     bundledSources.length = 0;
     bundledSources.push(...index.sources);
     installProblems.push(...index.problems);
-
+    const loaded = [];
     for (const source of allSources()) {
         if (source.id && isDisabled(source.id)) continue;
-        if (source.id && runtime?.getExtensionState?.(source.id)?.state === 'active') continue;
-        // A package that is registered but not active is *not* safe to import again:
-        // the loader refuses a second import ("already loaded"). Unload first, which
-        // is the same idempotent path enabling a package uses.
-        if (source.id && runtime?.listExtensions?.().some(entry => entry.id === source.id)) {
-            runtime.unloadExtension?.(source.id, { preserveData: true });
+        if (source.id && runtime.getExtensionState(source.id)?.state === 'active') continue;
+        if (source.id && runtime.listExtensions().some(entry => entry.id === source.id)) {
+            runtime.unloadExtension(source.id, { preserveData: true });
         }
-        await importSource(source);
+        const result = await importSource(source, { activate: false });
+        if (result?.id && !result.error) loaded.push(result.id);
     }
+    startImported(loaded);
     renderInstaller();
     renderScripts();
     renderExtensionStates();
@@ -408,6 +448,7 @@ async function installExtension(url) {
         entry: source.entry,
         bundled: false,
     }));
+    startImported([]);
     renderInstaller();
     renderExtensionStates();
     return source.entry;
@@ -438,56 +479,95 @@ function slugFor(name) {
 }
 
 function nextScriptId(name) {
-    return scriptIdFor(name, scripts.map(script => script.id));
+    const occupied = [...scripts.map(script => script.id), ...runtime.listExtensions().map(extension => extension.id)];
+    return scriptIdFor(name, occupied);
 }
 
-async function runScript(record) {
+// Script imports yield to module loading. Serialize management actions so a
+// later edit reads the source committed by the preceding action.
+let scriptOperation = Promise.resolve();
+function queueScriptOperation(operation) {
+    const result = scriptOperation.then(operation);
+    scriptOperation = result.catch(() => {});
+    return result;
+}
+
+function saveScript(name, source) {
+    return queueScriptOperation(() => saveScriptNow(name, source));
+}
+function setScriptEnabled(id, enabled) {
+    return queueScriptOperation(() => setScriptEnabledNow(id, enabled));
+}
+function updateScript(id, source) {
+    return queueScriptOperation(() => updateScriptNow(id, source));
+}
+function deleteScript(id) {
+    return queueScriptOperation(() => deleteScriptNow(id));
+}
+
+function releaseFailedScript(record, result) {
+    const current = runtime.getExtensionState(record.id);
+    // A manifest/import error may belong to an unrelated registration. Each
+    // actual script import has its own entry URL; only retire that generation.
+    if (result?.specifier && current?.state === 'failed' && current.entry === result.specifier) {
+        runtime.unloadExtension(record.id, { preserveData: true });
+    }
+}
+
+async function runScript(record, { activate = true } = {}) {
     if (typeof Blob !== 'function' || typeof URL?.createObjectURL !== 'function') {
-        installProblems.push(`${record.name ?? record.id}: 当前环境不支持 Blob 模块`);
-        return null;
+        const message = '当前环境不支持 Blob 模块';
+        reportInstallProblem(record.id, message);
+        return { state: 'failed', error: { message } };
     }
     const url = URL.createObjectURL(new Blob([record.source], { type: 'text/javascript' }));
     try {
         const result = await runtime.importExtension(url, {
-            // Identity comes from the script record, so the source only needs hooks.
-            // `content` lets Core fingerprint the actual source text.
+            activate,
+            // Identity and fingerprint come from the saved script record.
             manifest: {
                 id: record.id,
                 name: record.name || record.id,
                 version: '0.0.0',
+                entry: url,
                 dependencies: [],
                 permissions: [],
                 content: record.source,
             },
         });
         if (result?.state === 'failed' || result?.error) {
-            installProblems.push(`${record.name ?? record.id}: ${result?.error?.message ?? '脚本运行失败'}`);
+            reportInstallProblem(record.id, result?.error?.message ?? '脚本运行失败');
+        } else {
+            clearInstallProblem(record.id);
         }
         return result;
     } catch (error) {
-        installProblems.push(`${record.name ?? record.id}: ${error instanceof Error ? error.message : String(error)}`);
-        return { state: 'failed', error: { message: error instanceof Error ? error.message : String(error) } };
+        const message = error instanceof Error ? error.message : String(error);
+        reportInstallProblem(record.id, message);
+        return { state: 'failed', error: { message } };
     } finally {
         URL.revokeObjectURL(url);
     }
 }
 
-async function saveScript(name, source) {
+async function saveScriptNow(name, source) {
     const trimmed = String(source ?? '').trim();
     if (!trimmed) throw new Error('脚本内容为空。');
     const record = { id: nextScriptId(name), name: String(name ?? '').trim() || '未命名脚本', source: trimmed, enabled: true };
     const result = await runScript(record);
-    if (result?.state === 'failed' || result?.error) {
+    if (!result || result.state === 'failed' || result.error) {
+        releaseFailedScript(record, result);
         throw new Error(`脚本运行失败：${result?.error?.message ?? '未知错误'}`);
     }
     persistScripts([...scripts, record]);
+    startImported([]);
     renderScripts();
     renderInstaller();
     return record.id;
 }
 
 /** Enable or disable a saved script; the source is kept either way. */
-async function setScriptEnabled(id, enabled) {
+async function setScriptEnabledNow(id, enabled) {
     const index = scripts.findIndex(script => script.id === id);
     if (index < 0) throw new Error(`未找到脚本：${id}`);
     const next = { ...scripts[index], enabled: Boolean(enabled) };
@@ -497,7 +577,7 @@ async function setScriptEnabled(id, enabled) {
         // "Extension is already loaded" (same class of bug as re-enabling a package).
         runtime?.unloadExtension?.(id, { preserveData: true });
         const result = await runScript(next);
-        if (result?.state === 'failed' || result?.error) {
+        if (!result || result.state === 'failed' || result.error) {
             throw new Error(`脚本运行失败：${result?.error?.message ?? '未知错误'}`);
         }
     } else {
@@ -506,31 +586,47 @@ async function setScriptEnabled(id, enabled) {
     const list = [...scripts];
     list[index] = next;
     persistScripts(list);
+    if (next.enabled) startImported([]);
     renderScripts();
+    renderExtensionStates();
     return Boolean(enabled);
 }
 
-async function updateScript(id, source) {
+async function updateScriptNow(id, source) {
     const index = scripts.findIndex(script => script.id === id);
-    if (index < 0) throw new Error(`未找到脚本：${id}`);
+    if (index < 0) throw new Error('未找到脚本：' + id);
     const previous = scripts[index];
     const next = { ...previous, source: String(source ?? '').trim() };
     if (!next.source) throw new Error('脚本内容为空。');
-    runtime?.unloadExtension?.(id, { preserveData: true });
-    const result = await runScript(next);
-    if (result?.state === 'failed' || result?.error) {
-        // Keep the known-good source running and report the failure.
-        await runScript(previous);
-        throw new Error(`脚本运行失败：${result?.error?.message ?? '未知错误'}`);
+    // Editing a disabled source must not evaluate its top-level module code.
+    if (previous.enabled !== false) {
+        runtime.unloadExtension(id, { preserveData: true });
+        const result = await runScript(next);
+        if (!result || result.state === 'failed' || result.error) {
+            // Failed imports retain their ID; release it before restoring old code.
+            releaseFailedScript(next, result);
+            const restored = runtime.getExtensionState(id)
+                ? { state: 'failed', error: { message: '该 ID 已被另一注册占用，无法恢复旧版本。' } }
+                : await runScript(previous);
+            renderScripts();
+            renderExtensionStates();
+            const message = '脚本运行失败：' + (result?.error?.message ?? '未知错误');
+            if (!restored || restored.state === 'failed' || restored.error) {
+                throw new Error(message + '；旧版本恢复失败：' + (restored?.error?.message ?? '未知错误'));
+            }
+            throw new Error(message + '；已恢复旧版本。');
+        }
     }
     const list = [...scripts];
     list[index] = next;
     persistScripts(list);
+    if (next.enabled !== false) startImported([]);
     renderScripts();
+    renderExtensionStates();
     return id;
 }
 
-async function deleteScript(id) {
+async function deleteScriptNow(id) {
     if (!scripts.some(script => script.id === id)) throw new Error(`未找到脚本：${id}`);
     runtime?.unloadExtension?.(id);
     persistScripts(scripts.filter(script => script.id !== id));
@@ -546,8 +642,10 @@ function renderScripts() {
         ? '<p class="loom_hint">还没有脚本。写一个小模块即可，不必建扩展目录。</p>'
         : scripts.map(script => {
             const state = runtime?.getExtensionState?.(script.id);
-            const status = script.enabled === false ? '已停用' : (state?.state ?? '未运行');
-            const error = state?.error?.message ?? '';
+            const missing = state?.missingDependencies ?? [];
+            const status = script.enabled === false ? '已停用'
+                : (state?.state === 'active' && missing.length ? '已激活（依赖异常）' : (state?.state ?? '未运行'));
+            const error = [state?.error?.message, missing.length ? '依赖不可用：' + missing.join('、') : ''].filter(Boolean).join('；');
             return `
                 <div class="loom_install_row">
                     <div class="loom_install_main">
@@ -576,11 +674,13 @@ function renderInstaller() {
         ? '<p class="loom_hint">还没有扩展。把扩展目录放进 extensions/ 并运行 npm run extensions:index，或粘贴模块地址手动安装。</p>'
         : rows.map(row => {
             const disabled = isDisabled(row.id);
+            const missing = states.find(state => state.id === row.id)?.missingDependencies ?? [];
             const detail = [
                 row.author ? `作者：${row.author}` : '',
                 row.version ? `v${row.version}` : '',
                 row.bundled ? '内置' : '手动安装',
-                disabled ? '已停用' : row.state,
+                disabled ? '已停用' : (row.state === 'active' && missing.length ? '已激活（依赖异常）' : row.state),
+                missing.length ? '依赖不可用：' + missing.join('、') : '',
                 row.permissions.length ? `权限：${row.permissions.join('、')}` : '',
                 row.dependencies.length ? `依赖：${row.dependencies.join('、')}` : '',
             ].filter(Boolean).join(' · ');
@@ -789,7 +889,9 @@ function mountScriptSection() {
         try {
             if (editingScriptId) {
                 await updateScript(editingScriptId, source);
-                if (status) status.textContent = '已保存修改并重新运行。';
+                if (status) status.textContent = scripts.find(script => script.id === editingScriptId)?.enabled === false
+                    ? '已保存修改，脚本保持停用；启用时将验证并运行。'
+                    : '已保存修改并重新运行。';
                 editingScriptId = null;
                 button.textContent = '保存并运行';
                 const nameField = section.querySelector(`#${SCRIPT_SECTION_ID}_name`);
@@ -817,9 +919,7 @@ function mountScriptSection() {
                 run.disabled = true;
                 const record = scripts.find(script => script.id === run.dataset.scriptRun);
                 if (record) {
-                    runtime?.unloadExtension?.(record.id, { preserveData: true });
-                    const result = await runScript(record);
-                    if (result?.state === 'failed') throw new Error(result.error?.message ?? '运行失败');
+                    await setScriptEnabled(record.id, true);
                 }
                 renderScripts();
                 renderInstaller();
@@ -871,6 +971,10 @@ function installUiApi() {
                 ? registerCompositeComponent(extensionIdOrDefinition, maybeDefinition)
                 : registerCompositeComponent(EXTENSION_ID, extensionIdOrDefinition)
         ),
+        describeCompositeComponent,
+        updateCompositeComponent,
+        exportCompositeComponent,
+        importCompositeComponent,
         slots: Object.freeze({ ...SLOTS }),
         registerBlock: (extensionIdOrDefinition, maybeDefinition) => (
             typeof extensionIdOrDefinition === 'string'
@@ -948,7 +1052,8 @@ function installUiApi() {
                 },
             },
         },
-        execute: () => listComponents(),
+        effects: ['read'],
+        execute: () => publicComponentCatalog(),
     });
     runtime.registerCapability(EXTENSION_ID, {
         id: 'ui.views',
@@ -967,8 +1072,40 @@ function installUiApi() {
                 },
             },
         },
-        execute: () => listViews(),
+        effects: ['read'],
+        execute: () => listViews().map(view => ({ ...view, root: publicViewNode(view.root) })),
     });
+}
+
+// Local builder metadata may contain live values; public capabilities expose data only.
+function publicComponentCatalog() {
+    return listComponents().map(component => ({
+        ...component,
+        props: component.props.map(({ default: defaultValue, ...prop }) => {
+            if (defaultValue !== undefined) {
+                try { prop.default = copyJson(defaultValue, 'Component default'); }
+                catch { prop.defaultOmitted = true; }
+            }
+            return prop;
+        }),
+    }));
+}
+
+function publicViewNode(node) {
+    const props = {};
+    const omittedProps = [];
+    for (const [key, value] of Object.entries(node.props)) {
+        try {
+            Object.defineProperty(props, key, {
+                value: copyJson(value, 'View prop'), enumerable: true, configurable: true, writable: true,
+            });
+        } catch { omittedProps.push(key); }
+    }
+    return {
+        component: node.component, props, children: node.children.map(publicViewNode),
+        ...(node.key === undefined ? {} : { key: node.key }),
+        ...(omittedProps.length ? { omittedProps } : {}),
+    };
 }
 
 function renderExtensionStates() {
@@ -980,7 +1117,8 @@ function renderExtensionStates() {
     if (count) {
         const active = states.filter(state => state.state === 'active').length;
         const failed = states.filter(state => state.state === 'failed').length;
-        count.textContent = `${active} 激活 · ${failed} 失败`;
+        const degraded = states.filter(state => state.state === 'active' && state.missingDependencies?.length).length;
+        count.textContent = `${active} 激活 · ${failed} 失败` + (degraded ? ` · ${degraded} 依赖异常` : '');
     }
 
     if (states.length === 0) {
@@ -1001,10 +1139,11 @@ function renderExtensionStates() {
             <div class="loom_extension_head">
                 <strong>${escapeHtml(state.name)}</strong>
                 <span class="loom_extension_id">${escapeHtml(state.id)} · v${escapeHtml(state.version)}</span>
-                <span class="loom_extension_badge loom_tone_${state.state === 'failed' ? 'error' : state.state === 'active' ? 'success' : 'muted'}">${escapeHtml(stateLabel[state.state] ?? state.state)}</span>
+                <span class="loom_extension_badge loom_tone_${state.state === 'failed' || state.missingDependencies?.length ? 'error' : state.state === 'active' ? 'success' : 'muted'}">${escapeHtml(state.state === 'active' && state.missingDependencies?.length ? '依赖异常' : (stateLabel[state.state] ?? state.state))}</span>
             </div>
             ${state.dependencies.length > 0 ? `<div class="loom_extension_meta">依赖：${state.dependencies.map(dependency => `<code>${escapeHtml(dependency)}</code>`).join('、')}</div>` : ''}
             ${state.permissions.length > 0 ? `<div class="loom_extension_meta">声明权限：${state.permissions.map(permission => `<code>${escapeHtml(permission)}</code>`).join('、')}</div>` : ''}
+            ${state.missingDependencies?.length ? `<div class="loom_extension_error">依赖不可用：${state.missingDependencies.map(escapeHtml).join('、')}</div>` : ''}
             ${state.error ? `<div class="loom_extension_error"><code>${escapeHtml(state.error.code)}</code> ${escapeHtml(state.error.message)}</div>` : ''}
         </div>
     `).join('');
@@ -1020,11 +1159,20 @@ function renderCapabilities() {
         return;
     }
 
+    const providers = new Map((runtime?.listExtensionStates?.() ?? []).map(state => [state.id, state]));
+    const effectNames = { pure: '纯计算', read: '读取', write: '写入', generate: '可能触发生成', unknown: '未声明' };
     container.innerHTML = capabilities.map(capability => {
         const permissions = capability.permissions ?? [];
+        const servicePermissions = capability.servicePermissions ?? [];
         const permissionLine = permissions.length > 0
-            ? `<p class="loom_capability_permissions">需要授权：${permissions.map(permission => `<code>${escapeHtml(permission)}</code>`).join('、')}</p>`
+            ? `<p class="loom_capability_permissions">操作权限（调用链）：${permissions.map(permission => `<code>${escapeHtml(permission)}</code>`).join('、')}</p>`
             : '';
+        const serviceLine = servicePermissions.length > 0
+            ? `<p class="loom_capability_permissions">服务权限（直接调用者）：${servicePermissions.map(permission => `<code>${escapeHtml(permission)}</code>`).join('、')}</p>`
+            : '';
+        const provider = providers.get(capability.extensionId);
+        const available = provider && ['active', 'unmanaged'].includes(provider.state) && !provider.missingDependencies?.length;
+        const status = available ? '可用' : `不可用 · ${provider?.state ?? 'missing'}${provider?.missingDependencies?.length ? ' · 缺少 ' + provider.missingDependencies.join('、') : ''}`;
         return `
         <details class="loom_capability">
             <summary>
@@ -1032,7 +1180,10 @@ function renderCapabilities() {
                 <span class="loom_capability_id">${escapeHtml(capability.extensionId)}:${escapeHtml(capability.id)}</span>
             </summary>
             <p>${escapeHtml(capability.description || '暂无说明')}</p>
+            <p class="loom_hint">契约 v${escapeHtml(String(capability.contractVersion ?? 1))} · ${escapeHtml(status)} · 行为：${escapeHtml((capability.effects ?? ['unknown']).map(effect => effectNames[effect] ?? effect).join('、'))}</p>
+            ${capability.hostCompatibility ? `<p class="loom_hint">宿主兼容声明：${escapeHtml(capability.hostCompatibility)}</p>` : ''}
             ${permissionLine}
+            ${serviceLine}
             <div class="loom_contracts">
                 <div><strong>输入契约</strong><pre>${escapeHtml(JSON.stringify(capability.input, null, 2) ?? 'null')}</pre></div>
                 <div><strong>输出契约</strong><pre>${escapeHtml(JSON.stringify(capability.output, null, 2) ?? 'null')}</pre></div>
@@ -1568,9 +1719,12 @@ function wireEvents() {
         'core:extension:failed',
         'core:extension:deactivated',
         'core:extension:unloaded',
+        'core:extension:dependency-changed',
     ]) {
         runtime.subscribe(EXTENSION_ID, eventName, () => {
             renderExtensionStates();
+            renderInstaller();
+            renderScripts();
             updateSettingsEntry();
         });
     }

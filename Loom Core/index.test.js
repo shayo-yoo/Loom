@@ -744,14 +744,24 @@ test('rejects a malformed state store and isolates its failures', () => {
     const originalWarn = console.warn;
     const warnings = [];
     console.warn = (...args) => warnings.push(args.join(' '));
-    setStateStore({
-        load: () => { throw new Error('load boom'); },
-        save: () => { throw new Error('save boom'); },
+    let readable = false;
+    let saves = 0;
+    const store = {
+        load: () => { if (!readable) throw new Error('load boom'); return null; },
+        save: () => { saves += 1; throw new Error('save boom'); },
         remove: () => { throw new Error('remove boom'); },
-    });
+    };
+    setStateStore(store);
     try {
         assert.equal(setState(eventsId, 'key', 'value'), 'value');
         assert.equal(getState(eventsId, 'key'), 'value', 'in-memory state survives a broken store');
+        assert.equal(warnings.some(message => message.includes('load boom')), true);
+        assert.equal(saves, 0, 'an unread namespace must not be overwritten');
+        readable = true;
+        setStateStore(store);
+        setState(eventsId, 'key', 'updated');
+        assert.equal(getState(eventsId, 'key'), 'updated');
+        assert.equal(saves, 1);
         assert.equal(warnings.some(message => message.includes('save boom')), true);
         unregisterExtension(eventsId);
         assert.equal(warnings.some(message => message.includes('remove boom')), true);
@@ -1226,21 +1236,56 @@ test('approving after the extension unregistered cannot grant', () => {
     assert.equal(checkPermission(callerId, 'host.chat.read'), false);
 });
 
-test('a failing store never breaks the in-memory grant table', () => {    registerExtension({ id: callerId, name: 'Caller' });
+test('a failing store never breaks the in-memory grant table', () => {
+    registerExtension({ id: callerId, name: 'Caller' });
     const warnings = [];
     const originalWarn = console.warn;
     console.warn = (...args) => warnings.push(args.join(' '));
-    setPermissionStore({
-        load: () => { throw new Error('load boom'); },
-        save: () => { throw new Error('save boom'); },
-    });
+    let readable = false;
+    let saves = 0;
+    const store = {
+        load: () => { if (!readable) throw new Error('load boom'); return []; },
+        save: () => { saves += 1; throw new Error('save boom'); },
+    };
+    setPermissionStore(store);
     try {
         assert.equal(grantPermission(callerId, 'demo.write'), true);
         assert.equal(checkPermission(callerId, 'demo.write'), true);
         assert.equal(warnings.some(message => message.includes('load boom')), true);
+        assert.equal(saves, 0, 'an unread grant snapshot must not be overwritten');
+        readable = true;
+        setPermissionStore(store);
+        grantPermission(callerId, 'demo.next');
+        assert.equal(checkPermission(callerId, 'demo.write'), true);
+        assert.equal(checkPermission(callerId, 'demo.next'), true);
+        assert.equal(saves, 1);
         assert.equal(warnings.some(message => message.includes('save boom')), true);
     } finally {
         setPermissionStore(null);
         console.warn = originalWarn;
     }
+});
+
+
+test('cleanup rejects native asynchronous callbacks before their bodies run', () => {
+    registerExtension({ id: extensionId, name: 'Cleanup Sync' });
+    let ran = false;
+    assert.throws(() => addCleanup(extensionId, async () => { ran = true; }), error => error.code === 'ASYNC_CLEANUP_UNSUPPORTED');
+    assert.throws(() => addCleanup(extensionId, async function* () { ran = true; }), error => error.code === 'ASYNC_CLEANUP_UNSUPPORTED');
+    assert.equal(ran, false);
+    assert.deepEqual(unregisterExtension(extensionId).cleanupErrors, []);
+});
+
+test('cleanup reports dynamic thenables and keeps releasing remaining resources', async () => {
+    setupExtension();
+    let disposed = false;
+    addCleanup(extensionId, () => Promise.reject(new Error('late cleanup rejection')));
+    addCleanup(extensionId, () => { disposed = true; });
+    addCleanup(extensionId, () => Object.defineProperty({}, 'then', { get() { throw new Error('cleanup then getter'); } }));
+    const result = unregisterExtension(extensionId);
+    assert.equal(disposed, true);
+    assert.equal(result.cleanupErrors[0].code, 'ASYNC_CLEANUP_UNSUPPORTED');
+    assert.match(result.cleanupErrors[1].message, /cleanup then getter/);
+    assert.deepEqual(listCapabilities(extensionId), []);
+    await new Promise(resolve => setImmediate(resolve));
 });

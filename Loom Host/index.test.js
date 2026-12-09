@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach } from 'node:test';
 import {
+    activateExtension,
+    deactivateExtension,
     deleteState,
     emit,
     executeCapability,
@@ -9,6 +11,7 @@ import {
     grantPermission,
     listCapabilities,
     listExtensions,
+    loadExtension,
     registerExtension as registerCoreExtension,
     revokePermission,
     setState,
@@ -52,6 +55,30 @@ afterEach(() => {
 
 function stubHost(context) {
     globalThis.SillyTavern = { getContext: () => context };
+}
+
+function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((onResolve, onReject) => { resolve = onResolve; reject = onReject; });
+    return { promise, resolve, reject };
+}
+
+function registerManagedConsumer(permission) {
+    loadExtension({ id: consumerId, name: 'Managed Host Consumer' });
+    grantPermission(consumerId, permission);
+    assert.equal(activateExtension(consumerId).state, 'active');
+}
+
+function cancelConsumer(kind, permission) {
+    if (kind === 'deactivate') assert.equal(deactivateExtension(consumerId).state, 'inactive');
+    else revokePermission(consumerId, permission);
+}
+
+// Core settles cancelled calls before a cooperative host handler resumes. Yield
+// once after releasing its gate so assertions also observe the late continuation.
+function flushHostContinuation() {
+    return new Promise(resolve => setImmediate(resolve));
 }
 
 /**
@@ -144,6 +171,10 @@ test('registers the host adapter and its capabilities', () => {
     assert.deepEqual(snapshot.input, { type: 'null' });
     assert.ok(snapshot.output.required.includes('characterName'));
     assert.deepEqual(snapshot.permissions, [], 'read capabilities must not require a grant');
+    assert.deepEqual(snapshot.effects, ['read']);
+    const send = listCapabilities(EXTENSION_ID).find(capability => capability.id === 'chat.send');
+    assert.deepEqual(send.effects, ['write', 'generate'], 'optional generation must remain visible in the public contract');
+    assert.equal(send.hostCompatibility, '', 'the adapter must not invent a tested host-version range');
 });
 
 test('declares the write permission only on the mutating settings capabilities', () => {
@@ -553,6 +584,38 @@ test('worlds.rename migrates card links when asked and authorised', async () => 
     }
 });
 
+test('worlds.rename rechecks the extra card-write grant after its read', { timeout: 2000 }, async () => {
+    const reading = deferred();
+    const started = deferred();
+    const host = stubRenameHost({
+        characters: [{ name: 'Alice', avatar: 'alice.png', data: { extensions: { world: 'Old' } } }],
+    });
+    globalThis.SillyTavern.getContext().loadWorldInfo = () => { started.resolve(); return reading.promise; };
+    registerConsumer();
+    grantPermission(consumerId, 'host.worldinfo.manage');
+    grantPermission(consumerId, 'host.characters.write');
+    const pending = executeCapability(EXTENSION_ID, 'worlds.rename', {
+        name: 'Old', to: 'New', confirm: 'Old', migrateCards: true,
+    }, { caller: consumerId });
+    try {
+        await started.promise;
+        revokePermission(consumerId, 'host.characters.write');
+        reading.resolve({ entries: {} });
+        const result = await pending;
+        assert.equal(result.error.code, 'PERMISSION_DENIED');
+        assert.deepEqual(result.error.details.missing, ['host.characters.write']);
+        assert.deepEqual(host.requests.map(request => request.path), ['/api/worldinfo/edit'],
+            'the submitted world copy is kept, without a new card write or deletion');
+        assert.equal(host.characters[0].data.extensions.world, 'Old');
+        assert.deepEqual(host.names, ['Old', 'New']);
+    } finally {
+        reading.resolve({ entries: {} });
+        await pending;
+        await flushHostContinuation();
+        host.restore();
+    }
+});
+
 test('card-link migration needs the card write grant and refuses embedded books', async () => {
     const host = stubRenameHost({
         characters: [{ name: 'Alice', avatar: 'alice.png', data: { extensions: { world: 'Old' } } }],
@@ -757,6 +820,42 @@ test('updates character card fields through merge-attributes', async () => {
         assert.deepEqual(host.refreshed, ['alice.png'], 'the host memory copy is refreshed after the write');
     } finally {
         host.restore();
+    }
+});
+
+test('characters.update skips cache refresh after cancellation of a submitted write', { timeout: 2000 }, async () => {
+    const writing = deferred();
+    const started = deferred();
+    const originalFetch = globalThis.fetch;
+    const submitted = [];
+    let refreshes = 0;
+    globalThis.fetch = (path, init) => {
+        submitted.push({ path, body: JSON.parse(init.body) });
+        started.resolve();
+        return writing.promise;
+    };
+    stubHost({
+        characters: [{ name: 'Alice', avatar: 'alice.png' }],
+        getOneCharacter: async () => { refreshes += 1; },
+    });
+    registerManagedConsumer('host.characters.write');
+    const pending = executeCapability(EXTENSION_ID, 'characters.update', {
+        name: 'Alice', patch: { description: 'submitted update' },
+    }, { caller: consumerId });
+    try {
+        await started.promise;
+        assert.equal(submitted.length, 1, 'the original write has already been submitted');
+        deactivateExtension(consumerId);
+        assert.equal((await pending).error.code, 'CALL_CANCELLED');
+        writing.resolve({ ok: true });
+        await flushHostContinuation();
+        assert.equal(refreshes, 0, 'cancellation must prevent a subsequent host cache refresh');
+        assert.equal(submitted.length, 1, 'no compensating write is issued');
+    } finally {
+        writing.resolve({ ok: true });
+        await pending;
+        await flushHostContinuation();
+        globalThis.fetch = originalFetch;
     }
 });
 
@@ -1561,6 +1660,53 @@ function stubUserChatHost(options = {}) {
     return { chat, calls, saved: () => saved };
 }
 
+for (const wait of [false, true]) {
+    for (const cancellation of ['deactivate', 'revoke']) {
+        test(`chat.send does not generate after ${cancellation} during saveChat (wait=${wait})`, { timeout: 2000 }, async () => {
+            const saving = deferred();
+            const started = deferred();
+            const chat = [{ name: 'Assistant', mes: 'existing' }];
+            const submitted = [];
+            const generated = [];
+            stubHost({
+                chatId: 'chat-1',
+                chat,
+                addOneMessage: () => {},
+                saveChat: () => {
+                    submitted.push(structuredClone(chat));
+                    started.resolve();
+                    return saving.promise;
+                },
+                generate: async type => { generated.push(type); },
+            });
+            registerManagedConsumer('host.chat.send');
+            const pending = executeCapability(EXTENSION_ID, 'chat.send', {
+                text: 'submitted user turn', generate: true, wait,
+            }, { caller: consumerId });
+            try {
+                await started.promise;
+                assert.equal(submitted.length, 1, 'the user turn has already been handed to the host writer');
+                cancelConsumer(cancellation, 'host.chat.send');
+                const result = await pending;
+                assert.equal(result.success, false);
+                assert.equal(result.error.code, 'CALL_CANCELLED');
+
+                saving.resolve();
+                await flushHostContinuation();
+                assert.deepEqual(generated, [], 'no model request may start after cancellation');
+                assert.equal(chat.length, 2, 'cancellation must not roll back the submitted user message');
+                assert.equal(chat[1].mes, 'submitted user turn');
+                assert.equal(chat[1].is_user, true);
+                assert.deepEqual(submitted[0], chat);
+            } finally {
+                saving.resolve();
+                await pending;
+                await flushHostContinuation();
+            }
+        });
+    }
+}
+
 /** Minimal textarea for `chat.input.set`: records value and dispatched events. */
 function stubInputBox(initial = '') {
     const events = [];
@@ -1687,6 +1833,33 @@ test('chat.send is gated, needs an open chat, and checks generate before writing
         { text: 'x', generate: true }, { caller: consumerId });
     assert.equal(noGenerate.error.code, 'HOST_UNSUPPORTED');
     assert.equal(globalThis.SillyTavern.getContext().chat.length, 1, 'nothing is written when the request cannot be honoured');
+});
+
+test('chat.edit does not roll back or save after cancellation while rendering', { timeout: 2000 }, async () => {
+    const rendering = deferred();
+    const started = deferred();
+    const chat = [{ name: 'Assistant', mes: 'old' }];
+    let saves = 0;
+    stubHost({
+        chat,
+        updateMessageBlock: () => { started.resolve(); return rendering.promise; },
+        saveChat: async () => { saves += 1; },
+    });
+    registerManagedConsumer('host.chat.write');
+    const pending = executeCapability(EXTENSION_ID, 'chat.edit', { index: 0, text: 'edited' }, { caller: consumerId });
+    try {
+        await started.promise;
+        revokePermission(consumerId, 'host.chat.write');
+        assert.equal((await pending).error.code, 'CALL_CANCELLED');
+        rendering.reject(new Error('late host render failure'));
+        await flushHostContinuation();
+        assert.equal(chat[0].mes, 'edited', 'a cancelled continuation cannot restore an older cache entry');
+        assert.equal(saves, 0, 'a render continuation cannot start a new save after revocation');
+    } finally {
+        rendering.resolve();
+        await pending;
+        await flushHostContinuation();
+    }
 });
 
 test('chat.edit rewrites a message and reports the previous text', async () => {
@@ -1995,6 +2168,46 @@ function stubWorldBook(entries, options = {}) {
         getWorldInfoNames: () => (options.hidden ? [] : [name]),
     });
     return { book, saved };
+}
+
+for (const { capability, input } of [
+    { capability: 'worlds.entry.update', input: { name: 'Lore', uid: '0', patch: { content: 'changed' } } },
+    { capability: 'worlds.entry.create', input: { name: 'Lore', entry: { content: 'new entry' } } },
+    { capability: 'worlds.entry.remove', input: { name: 'Lore', uid: '0' } },
+]) {
+    for (const cancellation of ['deactivate', 'revoke']) {
+        test(`${capability} leaves the cache and file untouched after ${cancellation} during its read`, { timeout: 2000 }, async () => {
+            const reading = deferred();
+            const started = deferred();
+            const book = { entries: { 0: { uid: 0, content: 'original' } } };
+            const before = structuredClone(book);
+            const saved = [];
+            stubHost({
+                getWorldInfoNames: () => ['Lore'],
+                loadWorldInfo: () => { started.resolve(); return reading.promise; },
+                saveWorldInfo: async (...args) => { saved.push(args); },
+            });
+            registerManagedConsumer('host.worldinfo.write');
+            const pending = executeCapability(EXTENSION_ID, capability, input, { caller: consumerId });
+            try {
+                await started.promise;
+                cancelConsumer(cancellation, 'host.worldinfo.write');
+                const result = await pending;
+                assert.equal(result.success, false);
+                assert.equal(result.error.code, 'CALL_CANCELLED');
+                assert.deepEqual(book, before);
+
+                reading.resolve(book);
+                await flushHostContinuation();
+                assert.deepEqual(book, before, 'a late host read must not mutate the cached book');
+                assert.deepEqual(saved, [], 'a cancelled read must not start a save');
+            } finally {
+                reading.resolve(book);
+                await pending;
+                await flushHostContinuation();
+            }
+        });
+    }
 }
 
 test('updates world entry fields through a read-modify-write with an immediate save', async () => {

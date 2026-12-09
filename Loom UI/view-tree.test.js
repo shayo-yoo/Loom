@@ -180,3 +180,40 @@ test('emits node events with context and isolates handler failures', async () =>
     // A missing handler is a no-op.
     emitNodeEvent(definition, {}, { extensionId: owner, viewId: 'v' }, [], 'click', null);
 });
+
+
+test('invalid child-list mutations preserve original arrays and allow later valid edits', () => {
+    registerDemoComponents();
+    const tree = validateNode({ component: 'demo-box', children: [
+        { component: 'demo-text', key: 'a', props: { text: 'original' } },
+    ] });
+    const children = tree.children;
+    const before = serializeNode(tree);
+    assert.throws(() => updateNodeChildren(tree, [], [
+        { component: 'demo-text', key: 'duplicate', props: { text: 'one' } },
+        { component: 'demo-text', key: 'duplicate', props: { text: 'two' } },
+    ]), /Duplicate node key/);
+    assert.equal(tree.children, children);
+    assert.deepEqual(serializeNode(tree), before);
+    assert.throws(() => appendNodeChild(tree, [], { component: 'demo-text', key: 'a', props: { text: 'duplicate' } }), /Duplicate node key/);
+    assert.equal(tree.children, children);
+    assert.deepEqual(serializeNode(tree), before);
+    appendNodeChild(tree, [], { component: 'demo-text', key: 'b', props: { text: 'valid' } });
+    assert.equal(tree.children, children, 'successful append keeps the existing child-array identity');
+    assert.equal(tree.children.length, 2);
+    updateNodeChildren(tree, [], ['next']);
+    assert.equal(tree.children[0].props.text, 'next');
+});
+
+test('nested validation failure preserves the full previous child list', () => {
+    registerDemoComponents();
+    const tree = validateNode({ component: 'demo-box', children: ['kept'] });
+    const children = tree.children;
+    assert.throws(() => updateNodeChildren(tree, [], ['valid', {
+        component: 'demo-box', children: [{ component: 'demo-text', props: { unknown: 'invalid' } }],
+    }]), /does not accept prop/);
+    assert.equal(tree.children, children);
+    assert.equal(tree.children[0].props.text, 'kept');
+    assert.throws(() => appendNodeChild(tree, [], { component: 'demo-button', props: { label: 'bad' }, on: { click: 'bad' } }), /handler must be a function/);
+    assert.equal(tree.children, children);
+});

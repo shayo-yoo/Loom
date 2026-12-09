@@ -5,8 +5,8 @@
 ## 0. 三条硬约束
 
 1. **没有构建步骤**。原生 ES module，`import`/`export` 即可，不要引入打包器。
-2. **不碰酒馆内部**。宿主数据只能通过能力（capability）访问；直接读 `SillyTavern` 内部对象属于越界。
-3. **身份决定一切**。能力、组件、块、状态、订阅都挂在扩展 id 上；卸载即全部清理。
+2. **宿主适配集中**。业务扩展使用公开能力；独立适配扩展可以封装已核验的宿主 API，集中记录版本、检测、权限、取消和副作用，不把业务分支加入 Core。注册不会凭空增加宿主/磁盘权限。
+3. **资源归属明确**。能力、组件、块、状态、订阅归 owner；默认卸载清理，临时保留数据用 preserveData。owner/caller 是同页协作元数据，不是认证或沙箱。
 
 ## 1. 最小扩展包
 
@@ -35,7 +35,7 @@ export default {
 };
 ```
 
-写完后在仓库根目录执行 `npm run extensions:index`，否则不会被发现。`activate` 抛错 → 扩展进入 `failed`，不影响其他扩展。
+仓库内 bundled 包执行 npm run extensions:index；独立模块可用 LoomUI.installExtension(url)，无需更新索引或 Core。钩子必须同步，不返回 Promise；模块工厂可异步。激活时仅申请权限，不等待批准；抛错进入 failed 并释放该代次资源/恢复可克隆数据，不能回滚已提交的宿主副作用。
 
 ## 2. 注册能力（对外接口）
 
@@ -44,10 +44,14 @@ globalThis.Loom.registerCapability(id, {
     id: 'my.tool',                 // 稳定 id，能力全名是 <扩展id>:<能力id>
     name: 'My tool',
     description: '一句话说明',
-    permissions: [],               // 声明"调用我的人"需要什么权限
+    contractVersion: 1,             // 正安全整数；调用可要求精确匹配
+    effects: ['pure'],             // pure/read/write/generate/unknown；默认 unknown
+    hostCompatibility: '',          // 如实记录已验证范围；不是版本探测
+    permissions: [],               // 操作权限：已知调用链请求者均需授权
+    servicePermissions: [],        // 服务权限：仅直接 caller
     errors: [{ code: 'NOT_FOUND', description: '目标不存在' }],  // 可选，仅说明
     compatibility: { since: '0.34.0', deprecated: false },       // 可选
-    input: {                       // 可选；未声明则不校验
+    input: {                       // 可选 schema；未声明仍执行 JSON 数据边界
         type: 'object',
         required: ['text'],
         properties: { text: { type: 'string', minLength: 1, maxLength: 4000 } },
@@ -55,7 +59,8 @@ globalThis.Loom.registerCapability(id, {
     },
     output: { type: 'string' },    // 可选；返回后校验
     execute: async (input, context) => {
-        // context = { caller, target, capabilityId, capabilityPermissions, hasPermission(p) }
+        // context: caller/origin/target/capabilityId/requestId/callChain/signal
+        // call/assertActive/hasPermission/getState/setState/deleteState
         return input.text;
     },
 });
@@ -64,15 +69,25 @@ globalThis.Loom.registerCapability(id, {
 **schema 子集**（只支持这些关键字，其他会注册失败）：
 `type`（可用数组）、`enum`、`const`、`required`、`properties`、`items`、`additionalProperties`、`minimum`/`maximum`（**可为负数**）、`minLength`/`maxLength`/`minItems`/`maxItems`（非负整数）。
 
-调用别人的能力：
+入口调用与发现（client 在 activate 内创建，UI/timer 复用）：
 
 ```js
-const result = await globalThis.Loom.executeCapability('loom-host', 'worlds.list', null, { caller: id });
-if (!result.success) return result.error;   // { code, message, details }
-result.data;                                 // 已通过输出 schema 校验
+const client = globalThis.Loom.createCapabilityClient(id);
+const found = client.inspect('loom-host', 'worlds.list', { contractVersion: 1 });
+const result = await client.call('loom-host', 'worlds.list', null, { contractVersion: 1 });
+if (!result.success) { /* 处理 result.error.code */ }
+else { /* 使用 result.data */ }
 ```
 
-`caller` 必须是自己。对方能力声明了权限而你没获授权 → `PERMISSION_DENIED`（`details.missing`）。
+handler 内组合必须用 await context.call(providerId, capabilityId, input, { contractVersion: 1 })，保留 origin/直接 caller/requestId 及权限链；自调用也一样。子失败需 throw Object.assign(new Error(result.error.message), result.error) 或映射为声明的业务降级；直接 return 失败 envelope 会成为外层成功 data。不要在 handler 内使用 fresh client/global 调用开启新根。重复（provider, capability）拒 CALL_CYCLE，最多 32 帧。
+
+输入输出必须有限 JSON：复制普通对象/稠密数组；拒函数/DOM/实例/bigint/symbol/访问器/循环/非有限数/稀疏数组/超深数据。undefined 输入为 null，undefined 输出拒绝。版本默认 1，pin 精确匹配；effects/hostCompatibility/errors/compatibility 仅说明，不授予权限、不自动选择提供者。
+
+permissions 检查已知请求链，servicePermissions 只检查直接 caller；缺授权 PERMISSION_DENIED，提供者自己的 grant 不会转借上游。全局 caller 入口保留兼容，但不能认证身份，同页 JS 可以绕过协作约束。
+
+直接 deactivate 保留资源/data/grants，但拒新调用并使旧 client 永久失效；重新 activate 每个 retained 能力可替换一次，其他订阅/类型/组件须幂等。完整刷新用 unloadExtension(id, { preserveData: true }) 后 import，面板停用/重载采用此方式。stop/failure/unload/依赖失效/撤权会取消相关请求；context 仅请求开放期间有效，signal 请求结束也会 abort。await 后、下一次外部副作用前用 context.assertActive()，已提交写入不能回滚。client 的 state 方法只操作 owner，context 的只操作 provider，均复制 JSON。
+
+独立安装、B 自调用、A→B、A→C→B 及缺失/停用/不兼容降级的实测样例：[capability-ecosystem](../../examples/capability-ecosystem/README.md)。
 
 ## 3. 宿主机能力速查
 
@@ -81,11 +96,11 @@ result.data;                                 // 已通过输出 schema 校验
 | `context.snapshot` / `characters.list` / `characters.get` | 只读 | 无 |
 | `worlds.list` / `worlds.entries` | `entries` 返回 `{ total, offset, limit, hasMore, entries }`，正文截断 2000 字 | 无 |
 | `worlds.export` | 整本原始数据（编辑前取全文用它） | 无 |
-| `worlds.entry.create` / `update` / `remove` | `uid` 是**字符串**；update 只改传入字段 | `host.worldinfo.write` |
+| `worlds.entry.create` / `update` / `remove` | create 返回整数 uid；update/remove 输入 String(uid)；update 只改传入字段 | `host.worldinfo.write` |
 | `worlds.create` / `remove` / `import` / `rename` | 删除/改名需回显名字；`rename` 可带 `migrateCards` | `host.worldinfo.manage` |
 | `characters.update` | 只用传入字段；写 PNG 的 V2 data 块 | `host.characters.write` |
 | `characters.create` / `remove` | 删除需回显头像名；保留聊天目录 | `host.characters.manage` |
-| `chat.messages` | `{ total, offset, limit, hasMore, messages }`，`offset` 是从开头的绝对下标；可 `query`/`order` | `host.chat.read` |
+| `chat.messages` | `{ total, offset, limit, hasMore, messages }`，offset 是过滤排序后的分页偏移；messages[].index 才是原位置；可 query/order | `host.chat.read` |
 | `chat.append` | 系统消息，类型 `generic`/`assistant_note` | `host.chat.write` |
 | `chat.edit` / `chat.delete` | 编辑返回原文；删除需 `expect` 回显当前文本 | `host.chat.write` |
 | `prompt.set` / `clear` / `list` | 注入上下文，键按调用方命名空间隔离 | `host.prompt.inject` |
@@ -165,26 +180,27 @@ globalThis.LoomUI.refreshBlocks();      // 从消息文本里找新块（标记�
 ## 6. 上下文注入与回执
 
 ```js
-await globalThis.Loom.executeCapability('loom-host', 'prompt.set', {
+await client.call('loom-host', 'prompt.set', {
     text: '【角色状态】…',
     key: 'status',            // 实际键：loom:<你的id>:status
     position: 'in_chat',      // in_prompt / in_chat / before_prompt
     depth: 1,
     role: 'system',           // system / user / assistant
-}, { caller: id });
+}, { contractVersion: 1 });
 
-await globalThis.Loom.executeCapability('loom-host', 'prompt.list', null, { caller: id });
-await globalThis.Loom.executeCapability('loom-host', 'prompt.clear', { all: true }, { caller: id });
+await client.call('loom-host', 'prompt.list', null, { contractVersion: 1 });
+await client.call('loom-host', 'prompt.clear', { all: true }, { contractVersion: 1 });
 ```
 
-注入内容会持续生效直到你改写或清除；渲染侧要"只显示不进上下文"，用块；要让模型读到，用注入。
+注入持续到改写/清除/卸载。请求级生成前管线及幂等提交仍待真实宿主时序实证，不能用持久 prompt 替代；state 持久化也不等于独立实体文件。
 
 **回执模式**（让 AI 改你的数据）：在注入文本里说明格式，然后在收到消息时解析：
 
 ```js
 globalThis.Loom.subscribe(id, 'host:message:received', async () => {
-    const page = await globalThis.Loom.executeCapability('loom-host', 'chat.messages',
-        { limit: 50, offset: 0 }, { caller: id });
+    const page = await client.call('loom-host', 'chat.messages',
+        { limit: 50, offset: 0 }, { contractVersion: 1 });
+    if (!page.success) return;
     for (const message of page.data.messages) { /* 解析 message.text 里的命令 */ }
 });
 ```
@@ -198,10 +214,12 @@ globalThis.Loom.subscribe(id, 'host:message:received', async () => {
 ## 7. 状态与事件
 
 ```js
-globalThis.Loom.setState(id, 'key', value);   // 仅可结构化克隆的值；宿主会持久化
+globalThis.Loom.setState(id, 'key', value);   // 本地值语义；可克隆值在 store 成功时持久化
 globalThis.Loom.getState(id, 'key');
 globalThis.Loom.subscribe(id, 'host:message:received', payload => {});
 ```
+
+core:capability:completed 仅已进入 handler 的调用结束后发 metadata，不含 IO/聊天/密钥；预执行拒绝没有完成事件，需检查返回值。字段为 requestId/origin/caller/target/capabilityId/contractVersion/durationMs/success/errorCode（成功 null）；Core 不持久化。
 
 可用 `host:*` 事件：`chat:changed`、`message:sent`、`message:received`、`character:edited`、`worldinfo:updated`、`generation:started`、`generation:ended`（payload 只有 `{ source, event }`）。
 
@@ -219,13 +237,13 @@ await globalThis.LoomUI.saveScript('名字', 'export default { activate({ id }) 
 
 `INVALID_INPUT`（schema 不符）、`PERMISSION_DENIED`、`CALLER_NOT_FOUND`、`CALLER_REQUIRED`、`CAPABILITY_NOT_FOUND`、`HOST_UNSUPPORTED`、`NO_CHAT`、`MESSAGE_NOT_FOUND`、`CONFIRMATION_REQUIRED`、`WORLD_NOT_FOUND`、`WORLD_EXISTS`、`ENTRY_NOT_FOUND`、`CHARACTER_NOT_FOUND`、`CHARACTER_EXISTS`、`CHARACTER_IN_USE`、`PROMPT_INJECT_FAILED`。
 
-失败一律返回 `{ success: false, error: { code, message, details } }`，不要靠 `throw` 判断业务失败（`throw` 会被包成 `CAPABILITY_FAILED`）。
+调用失败返回 { success: false, error: { code, message, details? } }。handler 普通异常为 EXECUTION_FAILED；带字符串 code 的错误保留 code。生态常见拒绝还有 PROVIDER_UNAVAILABLE、CALLER_UNAVAILABLE、CONTRACT_INCOMPATIBLE、CALL_CANCELLED、CALL_TIMEOUT、CALL_CYCLE、CALL_DEPTH_EXCEEDED、INVALID_OUTPUT/INVALID_OPTIONS。
 
 ## 10. 自检清单
 
-- [ ] 目录名 == manifest.id，`entry` 文件存在，已跑 `npm run extensions:index`
-- [ ] 用到的权限写进了 `manifest.permissions`（否则激活后调用会被拒）
-- [ ] 能力/组件/块的 id 都以扩展 id 归属；`deactivate` 里清掉自己的定时器与外部监听
+- [ ] bundled 包目录名 == manifest.id、entry 存在且已更新索引；独立模块已实际安装验证
+- [ ] 清单申请所需权限，未授权/撤权时有拒绝处理；操作权限沿链、服务权限仅直接 caller
+- [ ] 能力/组件/块归 owner；deactivate 停止定时器与外部监听，重启创建新 client
 - [ ] 只改自己写入的数据；临时数据用完删除
 - [ ] 界面渲染失败时有回退，不把异常抛到消息渲染里
 - [ ] 有新逻辑时有对应 `*.test.js`（`npm test` 不依赖浏览器）

@@ -1,6 +1,33 @@
 # Project State
 
-## 当前状态 — 2026-12-08 / 0.42.1
+## 当前状态 — 2026-12-10 / 0.44.0
+
+- 完成新需求的主要能力生态验收：普通 A/B/C 分别安装、B 自调用、A→B、A→C→B，缺失/停用/不兼容有明确降级；新增能力无需 Core 业务白名单。
+- Core 公开版本/副作用/宿主声明和 inspect/代次绑定 client；context.call 保留内部来源与权限链，操作权限沿链、服务权限仅直接 caller。公共 IO 和受控 state 复制 JSON，环/深度/取消/撤权/旧代次均回归。
+- 停用不再允许调用 inactive 能力，旧 client 永久失效；直接 deactivate 保留资源和数据、再次激活每个 retained 能力可替换一次，监听/类型/组件须幂等。面板仍以 unload preserveData + import 完整重建。
+- Host 等待后及下一项副作用前复查请求有效性，已提交外部写入不回滚。UI 同步两类权限/契约目录，ui.components/ui.views 投影 JSON，本地 builder 保持。
+- 实测完整 Node 450/450、ST 1.18.0 隔离 Chrome 302/302，均 exit 0，run 8694353e2a2c；包含 31 项新生态检查和原 Host/UI/组合回归。随机夹具清理、隔离用户设置/world/persona/活跃会话恢复及磁盘核对通过，未调用真实模型。
+- 生成前请求管线、两个处理器及求值/幂等提交、独立实体文件仍 OPEN；persistent prompt/state 不计为完成。L-003/L-004 同页信任、L-015/L-016 Host 值模型/保存失败、L-017/L-018 完整交互/元数据、真手机/多宿主/原用户部署与迁移继续开放。
+- 持久化 schema、0.43 组合 JSON/CSS 和视图事务维持，非空 CSS 仍需原生 @scope；无市场或安全沙箱。全局旧 caller 入口为兼容协作声明，不能认证同页恶意脚本。
+- 保留并整合已有 0.43 成果，源码、样例、指南与验收证据一并纳入 0.44.0 发布范围，按用户授权提交并推送 origin/main；发布范围及需求状态见 [发布记录](history/recent/CHG-20261210-055.md)。未部署原酒馆用户。0.43 缺失的独立变更正文仅补事实性定位说明，不伪造原日志。
+- [本轮变更](history/recent/CHG-20261210-054.md) · [复验与剩余项](reviews/REVIEW-20261210-004.md) · [ADR](decisions/ADR-20261209-002.md) · [独立样例](../../examples/capability-ecosystem/README.md)。治理索引继续汇总于 API_INDEX；结构检查实际 exit 1（49 errors / 308 warnings：5 个分索引/配置缺项、44 个历史引用误判）。主记录 54 个无重复，13 份文档的 105 个本地链接有效；结构欠账另行维护。
+
+以下保留既有快照；旧计数和 inactive 可调用等旧语义，以本节及 0.44 API/ADR 为准。
+
+## 历史状态快照 — 2026-12-09 / 0.43.0
+
+- 本轮完成同步生命周期契约、失败资源回滚、依赖降级/选择有序启动、脚本失败恢复/并发保护、视图事务一致性，以及可保存的声明组合与实例 CSS。
+- 实测完整 Node 402/402、ST 1.18.0 隔离用户 Chrome 270/270，均 exit 0。真实 run 0f732af6119f 验证 CSS 作用域/嵌套边界、热改保草稿焦点、JSON 导出保存导入、hooks 重绑、provider 卸载与净清理；未调用真实模型生成。
+- 新闭环 L-005 至 L-014、L-019、L-020、L-023；L-021/L-022 已校正文档语义，仍待集中示例复验；L-024 当前事实与历史快照分离。逐项状态见本轮复验，不改写旧快照。
+- L-003/L-004 信任与归属、L-015/L-016 Host 选项模型/持久化失败、L-017 布局交互、L-018 完整元数据，以及真手机/更多宿主版本/真实生成仍开放。
+- Core/Host/UI 分界和持久化 schema 保持；组合资源使用已有 setState/getState；非空 CSS 要求原生 @scope。未新增 HTML 模板解释器、完整编辑器、市场或安全沙箱。
+- 使用独立 dataRoot 与临时依赖，未部署原用户；0.42.1 基线 bfec397 已成功推送 GitHub。
+- [本轮变更](history/recent/CHG-20261209-053.md) · [复验](reviews/REVIEW-20261209-003.md) · [架构决定](decisions/ADR-20261209-001.md)。
+- 治理沿用 API_INDEX 汇总组件/数据/事件/配置；未另造五份空索引，检查器的既有缺失索引及历史 CHANGE-ID 误判留待独立整治。
+
+以下旧版本计数、迁移判断与实现/风险条目保留为历史记录；与本节及当前 API_INDEX 冲突时以最新复验为准，原始历史不删除。
+
+## 历史状态快照 — 2026-12-08 / 0.42.1
 
 - 已完成本轮首增量：停用/重载保留数据、pending 授权快照修复、本机验收参数化与夹具安全恢复。
 - 本轮闭环 L-001/L-002；其他差距及迁移边界见 [复验登记](reviews/REVIEW-20261208-002.md)，原 24 项 OPEN 评估保留为历史快照。
@@ -45,7 +72,7 @@ Every completed increment ends with a short status overview for the user, in thi
 
 The summary is delivered in the conversation; the change record stays a technical document. If a session resumes without this history, reconstruct the summary from `PROJECT_STATE.md`, `API_INDEX.md` and the latest `CHG-*` files rather than guessing.
 
-## Current Implementation
+## Historical Implementation Notes（累积历史，不是当前能力限制）
 
 - Core exposes a small in-memory extension/capability registry, JSON Schema subset validation for declared inputs/outputs, structured execution results, an extension-scoped event bus, per-extension state storage (optionally persisted), disposal hooks, and extension-scoped cleanup (runtime 0.27.0).
 - Core implements extension identity: `author + declaredId`, deterministic `contentHash` (FNV-1a 64), install pre-checks (`new` / `duplicate` / `conflict`), and identity-group conflict reporting.

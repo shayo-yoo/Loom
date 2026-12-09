@@ -174,8 +174,9 @@ export function updateNodeChildren(tree, path, children) {
     if (children.length > 0 && !definition?.container) {
         throw new TypeError(`Component ${node.component} is not a container and cannot have children.`);
     }
-    node.children = children.map(child => validateNode(child));
-    validateSiblingKeys(node.children, `path[${path.join(',')}]`);
+    const next = children.map(child => validateNode(child));
+    validateSiblingKeys(next, `path[${path.join(',')}]`);
+    node.children = next;
     return node;
 }
 
@@ -185,8 +186,9 @@ export function appendNodeChild(tree, path, child) {
     if (!definition?.container) {
         throw new TypeError(`Component ${node.component} is not a container and cannot have children.`);
     }
-    node.children.push(validateNode(child));
-    validateSiblingKeys(node.children, `path[${path.join(',')}]`);
+    const next = validateNode(child);
+    validateSiblingKeys([...node.children, next], `path[${path.join(',')}]`);
+    node.children.push(next);
     return node;
 }
 

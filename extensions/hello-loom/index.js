@@ -17,8 +17,8 @@ export default {
         const runtime = globalThis.Loom;
         if (!runtime) return;
 
-        // Capabilities are registered under the extension's own id; Core rejects
-        // another extension registering on its behalf.
+        // Register under this extension's own id. IDs select an owner namespace;
+        // they are cooperative metadata, not authenticated page identities.
         runtime.registerCapability(id, {
             id: CAPABILITY_ID,
             name: 'Say hello',

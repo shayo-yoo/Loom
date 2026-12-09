@@ -17,10 +17,10 @@ import {
     appendNodeChild,
     describeNode,
     emitNodeEvent,
-    locateNode,
     removeNodeAt,
+    locateNode,
+    normalizeNode,
     serializeNode,
-    updateNodeChildren,
     updateNodeProps,
     validateNode,
 } from './view-tree.js';
@@ -28,6 +28,7 @@ import {
 const views = new Map();
 const cleanupBound = new Set();
 let idCounter = 0;
+let activeTransaction = null;
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
 
@@ -118,37 +119,54 @@ function mountNode(node, context, parent) {
         },
     };
 
-    const mounted = definition.mount(props, mountContext);
-    const element = mounted?.element ?? mounted;
-    if (!(element instanceof Element)) {
-        throw new TypeError(`Component ${definition.id} did not return a DOM element.`);
-    }
-    element.dataset.loomComponent = definition.id;
+    try {
+        const mounted = definition.mount(props, mountContext);
+        const element = mounted?.element ?? mounted;
+        if (!(element instanceof Element)) {
+            throw new TypeError(`Component ${definition.id} did not return a DOM element.`);
+        }
+        element.dataset.loomComponent = definition.id;
 
-    entry = {
-        element,
-        definition,
-        context: mountContext,
-        node,
-        props,
-        content: mounted?.content ?? element,
-        children: [],
-        cleanups,
-        mountCallbacks,
-        mountRan: false,
-        disposed: false,
-        parent: parent ?? null,
-        index: parent ? -1 : 0,
-    };
-
-    if (definition.container) {
-        entry.children = node.children.map((childNode, index) => {
-            const childEntry = mountNode(childNode, context, entry);
-            hostFor(entry, index).append(childEntry.element);
-            return childEntry;
-        });
+        entry = {
+            element, definition, context: mountContext, node, props,
+            content: mounted?.content ?? element,
+            children: [], cleanups, mountCallbacks,
+            mountRan: false, disposed: false,
+            parent: parent ?? null, index: parent ? -1 : 0,
+        };
+        if (definition.container) {
+            for (const [index, childNode] of node.children.entries()) {
+                const childEntry = mountNode(childNode, context, entry);
+                // Track the child before asking the container to attach it: that
+                // callback can throw as well as a child's mount.
+                entry.children.push(childEntry);
+                childEntry.index = index;
+                hostFor(entry, index).append(childEntry.element);
+            }
+        }
+        return entry;
+    } catch (error) {
+        if (entry) {
+            disposeEntry(entry);
+            entry.element.remove();
+        } else {
+            // A mount can register external resources before throwing or before
+            // returning an invalid element. There is no element to unmount yet.
+            runCleanups(cleanups);
+        }
+        throw error;
     }
-    return entry;
+}
+
+function runCleanups(cleanups, start = 0) {
+    const pending = cleanups.splice(start);
+    for (let index = pending.length - 1; index >= 0; index -= 1) {
+        try {
+            pending[index]();
+        } catch (error) {
+            console.error('[Loom UI] Component cleanup failed:', error);
+        }
+    }
 }
 
 /**
@@ -162,13 +180,7 @@ function disposeEntry(entry) {
     for (let index = entry.children.length - 1; index >= 0; index -= 1) {
         disposeEntry(entry.children[index]);
     }
-    for (let index = entry.cleanups.length - 1; index >= 0; index -= 1) {
-        try {
-            entry.cleanups[index]();
-        } catch (error) {
-            console.error('[Loom UI] Component cleanup failed:', error);
-        }
-    }
+    runCleanups(entry.cleanups);
     if (typeof entry.definition?.unmount === 'function') {
         try {
             entry.definition.unmount(entry.element, entry.props, entry.context);
@@ -195,6 +207,7 @@ function reindex(record) {
 /** Run `onMount` callbacks once per mount, parent-first, after attachment. */
 function runMountCallbacks(record) {
     const visit = entry => {
+        if (entry.disposed || entry.element.isConnected === false) return;
         if (!entry.mountRan) {
             entry.mountRan = true;
             for (const callback of entry.mountCallbacks) {
@@ -238,121 +251,351 @@ function shallowEqual(left, right) {
     });
 }
 
-/**
- * Bring an existing entry in line with a new validated node.
- *
- * Returns the entry to use: the same one when it was patched in place, or a
- * freshly mounted replacement (whose old element the caller must swap out).
- */
-function patchEntry(record, entry, node, context) {
+function sameNode(left, right) {
+    const a = normalizeNode(left);
+    const b = normalizeNode(right);
+    if (a.component !== b.component || !shallowEqual(a.props, b.props)) return false;
+    if (a.key !== b.key) return false;
+    const aEvents = Object.keys(a.on);
+    const bEvents = Object.keys(b.on);
+    if (aEvents.length !== bEvents.length || !aEvents.every(name => Object.is(a.on[name], b.on[name]))) return false;
+    return Array.isArray(a.children) && Array.isArray(b.children)
+        && a.children.length === b.children.length
+        && a.children.every((child, index) => sameNode(child, b.children[index]));
+}
+
+function validateReconcileNode(node, previous, path = 'root') {
+    const normalized = normalizeNode(node);
+    const definition = getComponent(normalized.component);
+    if (!definition) {
+        if (previous && sameNode(normalized, previous.node)) return previous.node;
+        throw new Error('Component definition is unavailable: ' + normalized.component + ' (at ' + path + ').');
+    }
+    if (!Array.isArray(normalized.children)) {
+        throw new TypeError('Node ' + path + ' children must be an array.');
+    }
+    const validated = validateNode({ ...normalized, children: [] }, path);
+    if (normalized.children.length > 0 && !definition.container) {
+        throw new TypeError('Component ' + definition.id + ' is not a container and cannot have children.');
+    }
+    const previousChildren = previous
+        ? new Map(previous.children.map((child, index) => [entryKey(child.node, index), child]))
+        : new Map();
+    const children = normalized.children.map((child, index) => validateReconcileNode(
+        child, previousChildren.get(entryKey(normalizeNode(child), index)), path + '[' + index + ']',
+    ));
+    const seen = new Set();
+    children.forEach((child, index) => {
+        if (child.key === undefined) return;
+        const key = String(child.key);
+        if (seen.has(key)) throw new TypeError('Duplicate node key "' + key + '" among siblings (at ' + path + '[' + index + ']).');
+        seen.add(key);
+    });
+    return { ...validated, children };
+}
+
+/** Prepare every mount before touching the live tree or running updates. */
+function prepareEntry(entry, node, context, transaction) {
     const definition = getComponent(node.component);
-    if (!definition || definition.id !== entry.definition.id) {
-        return { entry: mountNode(node, context, entry.parent), replaced: true };
+    if (!definition) {
+        if (entry && sameNode(node, entry.node)) {
+            transaction.invalidated.push(entry);
+            return { entry, node: entry.node, props: entry.props, fresh: false, stale: true, children: [] };
+        }
+        throw new Error('Component definition is unavailable: ' + node.component + '.');
     }
-
     const props = resolveProps(definition, node.props);
-    if (!shallowEqual(entry.props, props)) {
-        if (typeof definition.update !== 'function') {
-            // No way to change this component in place: rebuild just this subtree.
-            return { entry: mountNode(node, context, entry.parent), replaced: true };
-        }
-        definition.update(entry.element, props, entry.context);
-        entry.props = props;
+    const compatible = entry && entry.definition === definition
+        && entryKey(entry.node, 0) === entryKey(node, 0);
+    const changed = compatible && (!shallowEqual(entry.props, props) || transaction.forceUpdate === entry);
+    if (!compatible || (changed && typeof definition.update !== 'function')) {
+        const next = mountNode(node, context, entry?.parent ?? null);
+        transaction.created.push(next);
+        if (entry) transaction.retired.push(entry);
+        return { entry: next, node, props, fresh: true };
     }
 
-    if (definition.container) {
-        const sameShape = node.children.length === entry.children.length
-            && node.children.every((childNode, index) => (
-                entryKey(childNode, index) === entryKey(entry.children[index].node, index)
-                && childNode.component === entry.children[index].node.component
-            ));
-        if (sameShape) {
-            node.children.forEach((childNode, index) => {
-                const result = patchEntry(record, entry.children[index], childNode, context);
-                if (result.replaced) {
-                    const previous = entry.children[index];
-                    previous.element.replaceWith(result.entry.element);
-                    disposeEntry(previous);
-                    result.entry.parent = entry;
-                    entry.children[index] = result.entry;
-                }
-            });
-        } else {
-            reconcileChildren(record, entry, node.children, context);
+    const plan = { entry, node, props, fresh: false, update: changed, children: [] };
+    const byKey = new Map(entry.children.map((child, index) => [entryKey(child.node, index), child]));
+    const used = new Set();
+    for (const [index, child] of node.children.entries()) {
+        const match = byKey.get(entryKey(child, index));
+        if (match) used.add(match);
+        plan.children.push(prepareEntry(match, child, context, transaction));
+    }
+    for (const previous of entry.children) {
+        if (!used.has(previous)) transaction.retired.push(previous);
+    }
+    return plan;
+}
+
+function applyUpdates(plan, transaction) {
+    if (plan.fresh || plan.stale) return;
+    if (plan.update) {
+        const entry = plan.entry;
+        // Include the throwing update: it may already have changed DOM or
+        // registered resources. Metadata and handlers stay old until commit.
+        transaction.applied.push({
+            entry, props: entry.props,
+            cleanupCount: entry.cleanups.length,
+            mountCount: entry.mountCallbacks.length,
+        });
+        entry.definition.update(entry.element, plan.props, entry.context);
+    }
+    plan.children.forEach(child => applyUpdates(child, transaction));
+}
+
+/** Apply placements without disposing old entries, which rollback still needs. */
+function placeEntries(plan) {
+    if (plan.fresh || plan.stale) return;
+    plan.children.forEach(placeEntries);
+    const entry = plan.entry;
+    const next = plan.children.map(child => child.entry);
+    const hosts = next.map((child, index) => hostFor(entry, index));
+    const unchanged = next.length === entry.children.length
+        && next.every((child, index) => child === entry.children[index]
+            && child.element.parentNode === hosts[index]);
+    if (unchanged) return;
+    const retained = new Set(next);
+    for (const previous of entry.children) {
+        if (!retained.has(previous)) previous.element.remove();
+    }
+    next.forEach((child, index) => hosts[index].append(child.element));
+}
+
+function commitEntries(plan, parent = null, index = 0) {
+    const entry = plan.entry;
+    entry.parent = parent;
+    entry.index = index;
+    if (plan.stale) return entry;
+    if (!plan.fresh) {
+        entry.node = plan.node;
+        entry.props = plan.props;
+        entry.children = plan.children.map((child, childIndex) => commitEntries(child, entry, childIndex));
+    }
+    return entry;
+}
+
+/** Capture owned DOM structure and transient input state for failed updates. */
+function captureDom(record) {
+    const snapshots = [];
+    const visit = node => {
+        snapshots.push({
+            node,
+            children: [...(node.childNodes ?? [])],
+            text: node.nodeType === 3 ? node.textContent : null,
+            attributes: node.attributes ? [...node.attributes].map(attribute => [attribute.name, attribute.value]) : null,
+            values: Object.fromEntries(['value', 'checked', 'disabled', 'scrollTop', 'scrollLeft', 'selectionStart', 'selectionEnd']
+                .filter(key => key in node).map(key => [key, node[key]])),
+        });
+        for (const child of node.childNodes ?? []) visit(child);
+    };
+    visit(record.element);
+    if (record.element.parentNode) {
+        snapshots.push({ node: record.element.parentNode, children: [...record.element.parentNode.childNodes] });
+    }
+    return snapshots;
+}
+
+function restoreDom(snapshots) {
+    for (const snapshot of snapshots) {
+        const { node, children, attributes, values } = snapshot;
+        if (node.nodeType === 3) {
+            node.textContent = snapshot.text;
+        } else if (children.length !== node.childNodes.length
+            || children.some((child, index) => node.childNodes[index] !== child)) {
+            node.replaceChildren(...children);
+        }
+        if (attributes) {
+            const wanted = new Map(attributes);
+            for (const attribute of [...node.attributes]) {
+                if (!wanted.has(attribute.name)) node.removeAttribute(attribute.name);
+            }
+            for (const [name, value] of attributes) node.setAttribute(name, value);
+        }
+        if (values) {
+            for (const [key, value] of Object.entries(values)) {
+                if (key !== 'selectionStart' && key !== 'selectionEnd') node[key] = value;
+            }
+            if (typeof values.selectionStart === 'number' && typeof node.setSelectionRange === 'function') {
+                node.setSelectionRange(values.selectionStart, values.selectionEnd);
+            }
         }
     }
+}
 
-    entry.node = node;
-    return { entry, replaced: false };
+function releaseCreated(transaction) {
+    for (const entry of [...transaction.created].reverse()) {
+        disposeEntry(entry);
+        entry.element.remove();
+    }
+}
+
+function destroyRecord(record) {
+    if (record.destroyed) return false;
+    record.destroyed = true;
+    disposeEntry(record.root);
+    record.element.remove();
+    record.mounts = new Map();
+    views.delete(record.id);
+    return true;
+}
+
+function captureEntries(record) {
+    const entries = [];
+    const visit = entry => {
+        entries.push({ entry, node: entry.node, props: entry.props,
+            children: entry.children, parent: entry.parent, index: entry.index });
+        entry.children.forEach(visit);
+    };
+    visit(record.root);
+    return { tree: record.tree, root: record.root, element: record.element, mounts: record.mounts, entries };
+}
+
+function restoreEntries(record, previous) {
+    for (const { entry, ...values } of previous.entries) Object.assign(entry, values);
+    record.tree = previous.tree;
+    record.root = previous.root;
+    record.element = previous.element;
+    record.mounts = previous.mounts;
+}
+
+function rollbackTransaction(transaction) {
+    const { record } = transaction;
+    const failures = [];
+    for (const nested of [...transaction.nested].reverse()) {
+        try { rollbackTransaction(nested); } catch (error) { failures.push(error); }
+    }
+    if (!record) {
+        if (failures.length) throw new AggregateError(failures, 'View transaction rollback failed.');
+        return;
+    }
+    if (!record.destroyed) {
+        if (transaction.committed) restoreEntries(record, transaction.previous);
+        for (const applied of [...transaction.applied].reverse()) {
+            try {
+                runCleanups(applied.entry.cleanups, applied.cleanupCount);
+                applied.entry.mountCallbacks.length = applied.mountCount;
+                applied.entry.definition.update(applied.entry.element, applied.props, applied.entry.context);
+            } catch (error) {
+                failures.push(error);
+            }
+        }
+    }
+    releaseCreated(transaction);
+    if (record.destroyed) {
+        for (const previous of transaction.retired) disposeEntry(previous);
+    }
+    if (!record.destroyed) {
+        try {
+            restoreDom(transaction.snapshots);
+            restoreRenderState(record, transaction.state);
+        } catch (error) {
+            failures.push(error);
+        }
+    }
+    if (failures.length > 0) {
+        destroyRecord(record);
+        throw new AggregateError(failures, 'View update rollback failed; view destroyed: ' + record.id);
+    }
+}
+
+function finalizeTransaction(transaction) {
+    transaction.nested.forEach(finalizeTransaction);
+    if (!transaction.record) return;
+    for (const entry of transaction.invalidated ?? []) disposeEntry(entry);
+    for (const previous of transaction.retired) disposeEntry(previous);
+    if (!transaction.record.destroyed) {
+        restoreRenderState(transaction.record, transaction.state, { onlyLostFocus: true });
+        runMountCallbacks(transaction.record);
+    }
 }
 
 /**
- * Reconcile a container's children against a new node list. Matching children
- * keep their element, state and listeners; new ones are mounted; removed ones
- * are disposed. Order is applied by re-appending in the new sequence.
- *
- * Re-appending moves a node in the DOM, which blurs a focused element even when
- * the element object is reused, so focus is captured by *element identity* and
- * restored afterwards (keyed reuse keeps the object, a rebuild does not).
+ * Internal synchronous boundary for several reconciliations. It only rolls
+ * back view-owned state and registered resources; callers must restore their
+ * own CSS/configuration and avoid irreversible external side effects.
+ * This helper is intentionally not part of the LoomUI facade.
  */
-function reconcileChildren(record, entry, childNodes, context) {
-    const rootElement = record.element;
-    const activeElement = typeof document !== 'undefined' && rootElement?.contains(document.activeElement)
-        ? document.activeElement
-        : null;
-    const selection = activeElement && typeof activeElement.selectionStart === 'number'
-        ? { start: activeElement.selectionStart, end: activeElement.selectionEnd }
-        : null;
-
-    const previous = entry.children;
-    const byKey = new Map();
-    previous.forEach((child, index) => byKey.set(entryKey(child.node, index), child));
-
-    const used = new Set();
-    const next = [];
-    childNodes.forEach((childNode, index) => {
-        const key = entryKey(childNode, index);
-        const match = byKey.get(key);
-        if (match && !used.has(match)) {
-            used.add(match);
-            const result = patchEntry(record, match, childNode, context);
-            let childEntry = result.entry;
-            if (result.replaced) {
-                match.element.replaceWith(childEntry.element);
-                disposeEntry(match);
-                childEntry.parent = entry;
-            }
-            childEntry.parent = entry;
-            next.push(childEntry);
-            return;
+export function withViewTransaction(operation) {
+    if (typeof operation !== 'function') throw new TypeError('View transaction expects a synchronous function.');
+    const parentTransaction = activeTransaction;
+    const transaction = { nested: [] };
+    let result;
+    activeTransaction = transaction;
+    try {
+        result = operation();
+        if (result && typeof result.then === 'function') {
+            throw new TypeError('View transactions must be synchronous.');
         }
-        const childEntry = mountNode(childNode, context, entry);
-        next.push(childEntry);
-    });
-
-    for (const child of previous) {
-        if (used.has(child)) continue;
-        child.element.remove();
-        disposeEntry(child);
-    }
-
-    entry.children = next;
-    next.forEach((child, index) => {
-        hostFor(entry, index).append(child.element);
-        child.index = index;
-    });
-    entry.node.children = childNodes;
-
-    if (activeElement && typeof rootElement?.contains === 'function' && rootElement.contains(activeElement)) {
-        activeElement.focus?.();
-        if (selection && typeof activeElement.setSelectionRange === 'function') {
-            const length = typeof activeElement.value === 'string' ? activeElement.value.length : 0;
-            activeElement.setSelectionRange(
-                Math.min(selection.start, length),
-                Math.min(selection.end, length),
-            );
+    } catch (error) {
+        activeTransaction = null;
+        try {
+            rollbackTransaction(transaction);
+        } catch (rollbackError) {
+            throw new AggregateError([error, rollbackError], 'View transaction rollback failed.', { cause: error });
         }
+        throw error;
+    } finally {
+        activeTransaction = parentTransaction;
     }
+    if (parentTransaction) parentTransaction.nested.push(transaction);
+    else finalizeTransaction(transaction);
+    return result;
+}
+
+/**
+ * Synchronous nested view updates participate in the surrounding update, so a
+ * composite cannot dispose its old children before a later sibling succeeds.
+ * Hooks must still avoid irreversible third-party side effects. A rollback hook
+ * that rejects closes the affected view instead of leaving inconsistent state.
+ */
+function reconcileView(record, tree, { forceUpdate = null, replaceRoot = false } = {}) {
+    if (record.updating) throw new Error('View update already in progress: ' + record.id);
+    record.updating = true;
+    const parentTransaction = activeTransaction;
+    const transaction = { record, created: [], retired: [], invalidated: [], applied: [], nested: [], forceUpdate, committed: false };
+    try {
+        transaction.state = captureRenderState(record);
+        transaction.snapshots = captureDom(record);
+        transaction.previous = captureEntries(record);
+        const context = { extensionId: record.extensionId, viewId: record.id };
+        tree = replaceRoot ? validateNode(tree) : validateReconcileNode(tree, record.root);
+        const plan = prepareEntry(replaceRoot ? null : record.root, tree, context, transaction);
+        if (replaceRoot) transaction.retired.push(record.root);
+        activeTransaction = transaction;
+        applyUpdates(plan, transaction);
+        if (record.destroyed) throw new Error('View destroyed during update: ' + record.id);
+        placeEntries(plan);
+        if (plan.entry !== record.root) record.element.replaceWith(plan.entry.element);
+        record.root = commitEntries(plan);
+        record.tree = tree;
+        record.element = record.root.element;
+        reindex(record);
+        transaction.committed = true;
+    } catch (error) {
+        // Rollback hooks may update their nested views after those views have
+        // already been restored. Those operations are not new parent work.
+        activeTransaction = null;
+        try {
+            if (transaction.snapshots) rollbackTransaction(transaction);
+            else releaseCreated(transaction);
+        } catch (rollbackError) {
+            throw new AggregateError([error, rollbackError],
+                'View update rollback failed; view destroyed: ' + record.id, { cause: error });
+        }
+        throw error;
+    } finally {
+        activeTransaction = parentTransaction;
+        record.updating = false;
+    }
+    if (parentTransaction) parentTransaction.nested.push(transaction);
+    else finalizeTransaction(transaction);
+}
+
+/** Clone structure without serializing away handlers or prop values. */
+function copyTree(node) {
+    return { ...node, props: { ...node.props }, children: node.children.map(copyTree) };
 }
 
 /* ------------------------------------------------------------------------- */
@@ -369,7 +612,7 @@ function captureRenderState(record) {
         let path = null;
         while (node) {
             const value = node.dataset?.loomPath;
-            if (typeof value === 'string') {
+            if (typeof value === 'string' && record.mounts.get(value)?.element === node) {
                 path = value;
                 break;
             }
@@ -379,13 +622,14 @@ function captureRenderState(record) {
             const hasSelection = typeof active.selectionStart === 'number' && typeof active.selectionEnd === 'number';
             state.focus = {
                 path,
+                element: active,
                 selection: hasSelection ? { start: active.selectionStart, end: active.selectionEnd } : null,
             };
         }
     }
 
     for (const [path, entry] of record.mounts) {
-        if (entry.element?.scrollTop > 0) state.scroll.push({ path, top: entry.element.scrollTop });
+        if (entry.element?.scrollTop > 0) state.scroll.push({ path, element: entry.element, top: entry.element.scrollTop });
     }
     if (typeof window !== 'undefined' && (window.scrollY || window.scrollX)) {
         state.windowScroll = { x: window.scrollX, y: window.scrollY };
@@ -393,22 +637,37 @@ function captureRenderState(record) {
     return state;
 }
 
-function restoreRenderState(record, state) {
+function restoreRenderState(record, state, { onlyLostFocus = false } = {}) {
     if (state.windowScroll && typeof window !== 'undefined') {
         window.scrollTo?.(state.windowScroll.x, state.windowScroll.y);
     }
     for (const item of state.scroll) {
-        const entry = record.mounts.get(item.path);
-        if (entry) entry.element.scrollTop = item.top;
+        const element = record.element.contains(item.element) ? item.element : record.mounts.get(item.path)?.element;
+        if (element) element.scrollTop = item.top;
     }
 
     if (!state.focus) return;
-    const entry = record.mounts.get(state.focus.path);
-    if (!entry || typeof entry.element.focus !== 'function') return;
-    entry.element.focus();
-    if (state.focus.selection && typeof entry.element.setSelectionRange === 'function') {
-        const length = typeof entry.element.value === 'string' ? entry.element.value.length : 0;
-        entry.element.setSelectionRange(
+    if (onlyLostFocus && typeof document !== 'undefined') {
+        const active = document.activeElement;
+        // Successful updates may deliberately move focus (for example, a modal
+        // returns it to its opener) or change the active input's selection.
+        // Only repair focus lost while replacing/moving nodes. Rollback always
+        // restores the snapshot, including before a component's failed update.
+        if (active && active !== document.body && active !== document.documentElement
+            && active.isConnected !== false) return;
+    }
+    const element = record.element.contains(state.focus.element)
+        ? state.focus.element : record.mounts.get(state.focus.path)?.element;
+    if (!element || typeof element.focus !== 'function') return;
+    if (onlyLostFocus) {
+        for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+            if (ancestor.hidden) return;
+        }
+    }
+    element.focus();
+    if (state.focus.selection && typeof element.setSelectionRange === 'function') {
+        const length = typeof element.value === 'string' ? element.value.length : 0;
+        element.setSelectionRange(
             Math.min(state.focus.selection.start, length),
             Math.min(state.focus.selection.end, length),
         );
@@ -435,30 +694,16 @@ function bindCleanup(extensionId) {
 }
 
 function entryAt(record, path) {
+    if (!Array.isArray(path)) throw new TypeError('View path must be an array of child indexes.');
+    for (const index of path) {
+        if (!Number.isInteger(index) || index < 0) throw new TypeError('View path indexes must be non-negative integers.');
+    }
     const key = pathKey(path);
     const entry = record.mounts.get(key);
     if (!entry) throw new Error(`View path not found: [${path.join(', ')}]`);
     return entry;
 }
 
-/** Mount a subtree in place of `previous`, then reindex and run pending mount callbacks. */
-function replaceEntry(record, previous, node) {
-    const state = captureRenderState(record);
-    const context = { extensionId: record.extensionId, viewId: record.id };
-    const parentEntry = previous?.parent ?? null;
-    const nextEntry = mountNode(node, context, parentEntry);
-
-    if (previous) {
-        nextEntry.index = previous.index;
-        previous.element.replaceWith(nextEntry.element);
-        disposeEntry(previous);
-        if (parentEntry) parentEntry.children[previous.index] = nextEntry;
-    }
-    reindex(record);
-    restoreRenderState(record, state);
-    runMountCallbacks(record);
-    return nextEntry;
-}
 
 function viewApi(record) {
     const assertAlive = () => {
@@ -473,85 +718,51 @@ function viewApi(record) {
         },
         setRoot(node) {
             assertAlive();
-            const tree = validateNode(node);
-            const state = captureRenderState(record);
-            const previous = record.root;
-            const oldElement = record.element;
-
-            // Mount detached, swap, then reindex and run mount callbacks: a
-            // callback that focuses or measures needs a connected element.
-            const nextRoot = mountNode(tree, { extensionId: record.extensionId, viewId: record.id }, null);
-            oldElement.replaceWith(nextRoot.element);
-            disposeEntry(previous);
-
-            record.tree = tree;
-            record.root = nextRoot;
-            record.element = nextRoot.element;
-            reindex(record);
-            restoreRenderState(record, state);
+            reconcileView(record, validateNode(node), { replaceRoot: true });
+            return this;
+        },
+        /** Incremental root update; unlike setRoot, matching entries survive. */
+        reconcileRoot(node) {
+            assertAlive();
+            reconcileView(record, node);
+            return this;
+        },
+        /** Flush callbacks after a detached/nested view is attached by its host. */
+        runMountCallbacks() {
+            assertAlive();
             runMountCallbacks(record);
             return this;
         },
         setProps(path, props) {
             assertAlive();
             const entry = entryAt(record, path);
-            const previousProps = { ...locateNode(record.tree, path).props };
-            updateNodeProps(record.tree, path, props);
-            const target = locateNode(record.tree, path);
-            const definition = getComponent(target.component);
-
-            if (typeof definition?.update === 'function') {
-                const resolved = resolveProps(definition, target.props);
-                try {
-                    definition.update(entry.element, resolved, entry.context);
-                } catch (error) {
-                    // The component rejected the new props (for example an unsafe
-                    // image src): keep the tree consistent with the DOM.
-                    target.props = previousProps;
-                    throw error;
-                }
-                entry.props = resolved;
-                entry.node = target;
-                return this;
-            }
-
-            // No in-place update: rebuild only this subtree, not the whole view.
-            replaceEntry(record, entry, target);
+            const tree = copyTree(record.tree);
+            updateNodeProps(tree, path, props);
+            reconcileView(record, tree, { forceUpdate: entry });
             return this;
         },
         setChildren(path, children) {
             assertAlive();
-            const node = updateNodeChildren(record.tree, path, children);
-            const entry = entryAt(record, path);
-            reconcileChildren(record, entry, node.children, { extensionId: record.extensionId, viewId: record.id });
-            reindex(record);
-            runMountCallbacks(record);
+            if (!Array.isArray(children)) throw new TypeError('View children must be an array.');
+            const tree = copyTree(record.tree);
+            // Validate the candidate with its mounted context so unchanged nodes
+            // whose provider was removed can coexist with healthy siblings.
+            locateNode(tree, path).children = children;
+            reconcileView(record, tree);
             return this;
         },
         appendChild(path, child) {
             assertAlive();
-            const node = appendNodeChild(record.tree, path, child);
-            const entry = entryAt(record, path);
-            const index = node.children.length - 1;
-            const childEntry = mountNode(node.children[index], { extensionId: record.extensionId, viewId: record.id }, entry);
-            entry.children.push(childEntry);
-            hostFor(entry, index).append(childEntry.element);
-            reindex(record);
-            runMountCallbacks(record);
+            const tree = copyTree(record.tree);
+            appendNodeChild(tree, path, child);
+            reconcileView(record, tree);
             return this;
         },
         remove(path) {
             assertAlive();
-            if (!Array.isArray(path) || path.length === 0) {
-                throw new Error('Cannot remove the root node; destroy the view instead.');
-            }
-            const entry = entryAt(record, path);
-            removeNodeAt(record.tree, path);
-            const parent = entry.parent;
-            entry.element.remove();
-            disposeEntry(entry);
-            if (parent) parent.children.splice(entry.index, 1);
-            reindex(record);
+            const tree = copyTree(record.tree);
+            removeNodeAt(tree, path);
+            reconcileView(record, tree);
             return this;
         },
         describe() {
@@ -563,13 +774,7 @@ function viewApi(record) {
             return serializeNode(record.tree);
         },
         destroy() {
-            if (record.destroyed) return false;
-            record.destroyed = true;
-            disposeEntry(record.root);
-            record.element.remove();
-            record.mounts = new Map();
-            views.delete(record.id);
-            return true;
+            return destroyRecord(record);
         },
     };
 }
@@ -591,7 +796,13 @@ export function createView(extensionId, options = {}) {
     const tree = validateNode(options.root);
     const target = resolveTarget(options.target);
     const root = mountNode(tree, { extensionId, viewId: id }, null);
-    target.append(root.element);
+    try {
+        target.append(root.element);
+    } catch (error) {
+        disposeEntry(root);
+        root.element.remove();
+        throw error;
+    }
 
     const record = {
         id,

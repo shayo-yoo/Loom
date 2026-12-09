@@ -31,6 +31,17 @@ test('summarizes declared permissions with the capabilities that require them', 
     assert.equal(hostWrite.holders.every(holder => holder.granted === false), true);
 });
 
+test('service access permissions are visible and share one grant row with operation permissions', () => {
+    const rows = summarizePermissions({
+        capabilities: [{ extensionId: 'service', id: 'run',
+            permissions: ['p.shared'], servicePermissions: ['p.use', 'p.shared'] }],
+        extensions, granted: [{ extensionId: 'demo', permissions: ['p.use'] }],
+    });
+    assert.deepEqual(rows.map(row => row.permission), ['p.shared', 'p.use']);
+    assert.deepEqual(rows[1].requiredBy, ['service:run']);
+    assert.deepEqual(rows[1].holders.filter(holder => holder.granted).map(holder => holder.extensionId), ['demo']);
+});
+
 test('joins grants per extension and permission', () => {
     const rows = summarizePermissions({
         capabilities,

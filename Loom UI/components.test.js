@@ -52,6 +52,44 @@ test('registers a component and exposes a descriptor copy', () => {
     assert.equal(listComponents(owner).length, 1);
 });
 
+test('component defaults are copied at registration, inspection and resolution', () => {
+    ensureOwner();
+    const sourceDefault = { nested: { values: ['original'] } };
+    const registered = registerComponent(owner, {
+        id: 'mutable-default', name: 'Mutable default',
+        props: { data: { type: 'object', default: sourceDefault } },
+        mount: () => ({ tagName: 'DIV' }),
+    });
+
+    sourceDefault.nested.values.push('source mutation');
+    registered.props[0].default.nested.values.push('registration snapshot mutation');
+    const listed = listComponents(owner).find(component => component.id === 'mutable-default');
+    listed.props[0].default.nested.values.push('list snapshot mutation');
+
+    const component = getComponent('mutable-default');
+    const first = resolveProps(component).data;
+    const second = resolveProps(component).data;
+    assert.deepEqual(first, { nested: { values: ['original'] } });
+    assert.deepEqual(second, { nested: { values: ['original'] } });
+    assert.notEqual(first, second);
+    assert.notEqual(first.nested, second.nested);
+    assert.notEqual(first.nested.values, second.nested.values);
+});
+
+test('opaque function defaults remain available to builder components', () => {
+    ensureOwner();
+    const callback = () => 'local callback';
+    const registered = registerComponent(owner, {
+        id: 'opaque-default', name: 'Opaque default',
+        props: { data: { type: 'object', default: { callback } } },
+        mount: () => ({ tagName: 'DIV' }),
+    });
+
+    assert.equal(registered.props[0].default.callback, callback);
+    assert.equal(listComponents(owner).find(component => component.id === 'opaque-default').props[0].default.callback, callback);
+    assert.equal(resolveProps(getComponent('opaque-default')).data.callback, callback);
+});
+
 test('built-in grid exposes an opt-out responsive layout prop', () => {
     const grid = BUILTIN_COMPONENTS.find(component => component.id === 'grid');
     const responsive = grid.props.responsive;

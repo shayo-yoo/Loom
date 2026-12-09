@@ -26,7 +26,7 @@ export function summarizePermissions({ capabilities = [], extensions = [], grant
     );
     const required = new Map();
     for (const capability of capabilities) {
-        for (const permission of capability.permissions ?? []) {
+        for (const permission of new Set([...(capability.permissions ?? []), ...(capability.servicePermissions ?? [])])) {
             if (!required.has(permission)) required.set(permission, new Set());
             required.get(permission).add(`${capability.extensionId}:${capability.id}`);
         }

@@ -1,0 +1,11 @@
+PASS 13 documentation files / 105 local links; 0 broken.
+PASS 54 unique primary change IDs, matching their filenames.
+PASS runtime/package/manifest all 0.44.0.
+PASS 3 bundled entries; independent ecosystem examples remain outside the index.
+Governance checker: 5 missing split/config files; 44 duplicate reference matches; the independent primary-ID audit found 54 unique records.
+FAIL: missing required file: COMPONENT_INDEX.md
+FAIL: missing required file: DATA_INDEX.md
+FAIL: missing required file: CONFIG_INDEX.md
+FAIL: missing required file: EVENT_INDEX.md
+FAIL: missing required file: GOVERNANCE_CONFIG.md
+Governance check failed: 49 error(s), 308 warning(s).

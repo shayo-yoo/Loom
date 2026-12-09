@@ -51,11 +51,11 @@ describe('UI facade with real Core and Host persistence', { concurrency: false }
         ?.find(entry => entry.extensionId === id)?.permissions ?? [];
     const requestsFor = id => runtime.listPermissionRequests().filter(request => request.extensionId === id);
 
-    async function makePackage(id, { bundled = false } = {}) {
+    async function makePackage(id, { bundled = false, dependencies = [] } = {}) {
         managedIds.add(id);
         const metadata = {
             id, name: id, version: '1.0.0', content: `${id}:original`,
-            permissions: [WRITE_PERMISSION],
+            permissions: [WRITE_PERMISSION], dependencies,
         };
         const entry = pathToFileURL(join(directory, `${id}.mjs`)).href;
         await writeFile(new URL(entry), moduleSource('original', metadata));
@@ -178,16 +178,29 @@ describe('UI facade with real Core and Host persistence', { concurrency: false }
         URL.revokeObjectURL = url => activeObjectUrls.delete(url);
 
         directory = await mkdtemp(join(tmpdir(), TEMP_PREFIX));
+        context.extensionSettings.__loom = { state: { 'loom-ui': {
+            scripts: [{ id: 'script-boot-provider', name: 'Boot provider', enabled: true, source: moduleSource('boot-script') }],
+            disabledExtensions: ['ui-boot-disabled'],
+        } } };
+        await makePackage('ui-boot-consumer', { bundled: true, dependencies: ['ui-boot-provider'] });
+        await makePackage('ui-boot-provider', { bundled: true, dependencies: ['script-boot-provider'] });
+        await makePackage('ui-boot-disabled', { bundled: true });
         await import('./index.js');
         runtime = globalThis.Loom;
         assert.equal(runtime.getExtensionState('loom-host')?.state, 'unmanaged');
         assert.equal(runtime.getRuntimeInfo().stateStoreAttached, true);
         assert.equal(runtime.getRuntimeInfo().permissionStoreAttached, true);
+        managedIds.add('ui-boot-unselected');
+        runtime.loadExtension({ id: 'ui-boot-unselected', name: 'Unselected', version: '1.0.0',
+            activate: () => { throw new Error('a selected boot must not start unrelated records'); } });
         // Host also registers a ready callback. Only initialize the UI entry.
         assert.equal(ready.at(-1)?.name, 'initialize');
         ready.at(-1)();
         ui = globalThis.LoomUI;
-        await setImmediate();
+        const deadline = Date.now() + 5000;
+        while (!ui.isReady() && Date.now() < deadline) {
+            await new Promise(resolveReady => setTimeout(resolveReady, 5));
+        }
         assert.equal(ui.isReady(), true);
         assert.deepEqual(ui.getInstallProblems(), []);
     });
@@ -231,6 +244,60 @@ describe('UI facade with real Core and Host persistence', { concurrency: false }
                 else delete URL[key];
             }
         }
+    });
+
+    test('default boot registers script and package providers before dependency activation and respects selection', () => {
+        for (const id of ['script-boot-provider', 'ui-boot-provider', 'ui-boot-consumer']) {
+            assert.equal(runtime.getExtensionState(id)?.state, 'active', id);
+            assert.equal(runtime.getState(id, 'activations'), 1, id);
+            assert.deepEqual(runtime.getExtensionState(id).missingDependencies, []);
+        }
+        assert.equal(runtime.getExtensionState('ui-boot-disabled'), null);
+        assert.equal(runtime.getExtensionState('ui-boot-unselected').state, 'loaded');
+        assert.deepEqual(ui.getInstallProblems(), []);
+        for (const method of ['describeCompositeComponent', 'updateCompositeComponent',
+            'exportCompositeComponent', 'importCompositeComponent']) assert.equal(typeof ui[method], 'function', method);
+    });
+
+    test('public UI directories omit local live metadata and return detached JSON data', async () => {
+        const id = 'ui-public-catalog';
+        managedIds.add(id);
+        runtime.registerExtension({ id, name: 'Public catalog test' });
+        ui.registerComponent(id, {
+            id, name: 'Local builder component',
+            props: {
+                optional: 'string',
+                plain: { type: 'object', default: { values: [1, 2] } },
+                payload: { type: 'object', default: { callback: () => 42 } },
+                stamp: { type: 'object', default: new Date(0) },
+            },
+            events: ['click'],
+            mount: () => document.createElement('div'),
+        });
+        const view = ui.createView(id, {
+            id, root: { component: id, on: { click: () => {} } },
+        });
+        const options = { caller: id, contractVersion: 1 };
+        const components = await runtime.executeCapability('loom-ui', 'ui.components', null, options);
+        assert.equal(components.success, true, JSON.stringify(components));
+        assert.deepEqual(JSON.parse(JSON.stringify(components.data)), components.data);
+        const publicProps = components.data.find(component => component.id === id).props;
+        assert.equal(Object.hasOwn(publicProps.find(prop => prop.name === 'optional'), 'default'), false);
+        assert.equal(publicProps.find(prop => prop.name === 'payload').defaultOmitted, true);
+        assert.equal(publicProps.find(prop => prop.name === 'stamp').defaultOmitted, true);
+        publicProps.find(prop => prop.name === 'plain').default.values.push(3);
+        assert.deepEqual(ui.listComponents(id)[0].props.find(prop => prop.name === 'plain').default.values, [1, 2]);
+        assert.equal(typeof ui.listComponents(id)[0].props.find(prop => prop.name === 'payload').default.callback, 'function');
+
+        const views = await runtime.executeCapability('loom-ui', 'ui.views', null, options);
+        assert.equal(views.success, true, JSON.stringify(views));
+        assert.deepEqual(JSON.parse(JSON.stringify(views.data)), views.data);
+        const root = views.data.find(entry => entry.id === id).root;
+        assert.equal(Object.hasOwn(root, 'on'), false);
+        assert.deepEqual(root.omittedProps, ['payload', 'stamp']);
+        root.props.plain.values.push(9);
+        assert.deepEqual(view.describe().props.plain.values, [1, 2]);
+        assert.equal(typeof view.describe().props.payload.callback, 'function');
     });
 
     test('package disable, repeated disable, enable and reload retain data without another consent', async () => {
@@ -352,4 +419,161 @@ describe('UI facade with real Core and Host persistence', { concurrency: false }
         await assertFresh(id);
         assert.deepEqual(ui.getInstallProblems(), []);
     });
+    test('rescans start reverse-ordered packages and recover only dependency failures', async () => {
+        const consumer = 'ui-order-consumer';
+        const provider = 'ui-order-provider';
+        await makePackage(consumer, { bundled: true, dependencies: [provider] });
+        await ui.rescanExtensions();
+        assert.equal(runtime.getExtensionState(consumer).error.code, 'DEPENDENCY_MISSING');
+        assert.equal(runtime.getState(consumer, 'activations'), undefined);
+        await makePackage(provider, { bundled: true });
+        await ui.rescanExtensions();
+        assert.equal(runtime.getExtensionState(provider).state, 'active');
+        assert.equal(runtime.getExtensionState(consumer).state, 'active');
+        assert.equal(runtime.getState(consumer, 'activations'), 1);
+        assert.deepEqual(ui.getInstallProblems(), []);
+
+        const panel = document.createElement('div');
+        panel.id = 'loom_extensions';
+        document.body.append(panel);
+        try {
+            await ui.setExtensionEnabled(provider, false);
+            await setImmediate();
+            const degraded = runtime.getExtensionState(consumer);
+            assert.equal(degraded.state, 'active');
+            assert.deepEqual(degraded.missingDependencies, [provider]);
+            assert.ok(panel.innerHTML.includes('依赖异常'));
+            assert.ok(panel.innerHTML.includes(provider));
+            await ui.setExtensionEnabled(provider, true);
+            await setImmediate();
+            assert.deepEqual(runtime.getExtensionState(consumer).missingDependencies, []);
+            assert.equal(runtime.getState(consumer, 'activations'), 1, 'healthy active consumers are not rerun');
+            assert.equal(panel.innerHTML.includes('依赖异常'), false);
+        } finally {
+            panel.remove();
+        }
+    });
+
+    test('editing disabled script saves source without evaluating its top level or activation', async () => {
+        const id = await ui.saveScript('Disabled edit', moduleSource());
+        approveWrite(id);
+        runtime.setState(id, 'saved', { draft: 'retained while disabled' });
+        await ui.setScriptEnabled(id, false);
+        const source = "globalThis.Loom.setState('loom-ui', 'disabled-evaluations', 1);\n" + moduleSource('disabled-edited');
+        assert.equal(await ui.updateScript(id, source), id);
+        assert.equal(runtime.getExtensionState(id), null);
+        assert.equal(runtime.getState('loom-ui', 'disabled-evaluations'), undefined);
+        const stored = runtime.getState('loom-ui', 'scripts').find(script => script.id === id);
+        assert.equal(stored.enabled, false);
+        assert.equal(stored.source, source);
+        await ui.rescanExtensions();
+        assert.equal(runtime.getExtensionState(id), null);
+        assert.equal(runtime.getState('loom-ui', 'disabled-evaluations'), undefined);
+        await ui.setScriptEnabled(id, true);
+        assert.equal(runtime.getState('loom-ui', 'disabled-evaluations'), 1);
+        assert.equal(runtime.getState(id, 'revision'), 'disabled-edited');
+        await assertActive(id, 2, { draft: 'retained while disabled' });
+    });
+
+    test('failed script replacement releases its failed ID and restores old source, state, grants and resources', async () => {
+        const source = moduleSource('known-good');
+        const id = await ui.saveScript('Restore script', source);
+        approveWrite(id);
+        const saved = { draft: 'must survive failed replacement' };
+        runtime.setState(id, 'saved', saved);
+        const broken = "export default { activate({id}) { const r=globalThis.Loom; r.setState(id,'revision','broken'); r.registerCapability(id,{id:'bad-cap',name:'Bad',input:{type:'null'},output:{type:'null'},execute:()=>null}); throw new Error('new source exploded'); } };";
+        await assert.rejects(ui.updateScript(id, broken), /new source exploded.*已恢复旧版本/);
+        assert.equal(runtime.getState(id, 'revision'), 'known-good');
+        assert.equal(runtime.listCapabilities(id).some(capability => capability.id === 'bad-cap'), false);
+        await assertActive(id, 2, saved);
+        assert.equal(runtime.getState('loom-ui', 'scripts').find(script => script.id === id).source, source);
+        assert.deepEqual(ui.getInstallProblems(), []);
+    });
+
+    test('replacement reports old-source restoration failure and retains the saved source for retry', async () => {
+        const source = "export default { activate({id}) { if(globalThis.Loom.getState('loom-ui','break-old')) throw new Error('old source unavailable'); globalThis.Loom.setState(id,'revision','old'); } };";
+        const id = await ui.saveScript('Failed restoration', source);
+        runtime.setState('loom-ui', 'break-old', true);
+        try {
+            await assert.rejects(ui.updateScript(id,
+                "export default { activate() { throw new Error('new source unavailable'); } };"),
+            /new source unavailable.*旧版本恢复失败.*old source unavailable/);
+            assert.equal(runtime.getExtensionState(id).state, 'failed');
+            assert.equal(runtime.getState('loom-ui', 'scripts').find(script => script.id === id).source, source);
+            assert.equal(runtime.getState(id, 'revision'), 'old');
+        } finally {
+            runtime.setState('loom-ui', 'break-old', false);
+        }
+        await ui.setScriptEnabled(id, true);
+        assert.equal(runtime.getExtensionState(id).state, 'active');
+    });
+
+    test('script IDs avoid existing registrations and concurrent saves keep both instances', async () => {
+        const occupied = 'script-collision';
+        managedIds.add(occupied);
+        let cleanups = 0;
+        runtime.loadExtension({ id: occupied, name: 'Existing package', activate({ id }) {
+            runtime.registerCapability(id, { id: 'existing', name: 'Existing', execute: () => 1 });
+            runtime.addCleanup(id, () => { cleanups += 1; });
+        } });
+        runtime.activateExtension(occupied);
+        const id = await ui.saveScript('Collision', moduleSource('new-script'));
+        assert.notEqual(id, occupied);
+        assert.equal(runtime.getExtensionState(occupied).state, 'active');
+        assert.equal((await runtime.executeCapability(occupied, 'existing')).data, 1);
+        assert.equal(cleanups, 0, 'saving a colliding name must not unload the existing package');
+
+        const ids = await Promise.all([
+            ui.saveScript('Double', moduleSource('first')),
+            ui.saveScript('Double', moduleSource('second')),
+        ]);
+        assert.notEqual(ids[0], ids[1]);
+        for (const [index, scriptId] of ids.entries()) {
+            assert.equal(runtime.getExtensionState(scriptId).state, 'active');
+            assert.equal(runtime.getState(scriptId, 'revision'), index === 0 ? 'first' : 'second');
+            assert.equal(ui.listScripts().some(script => script.id === scriptId), true);
+        }
+    });
+
+    test('a module-side ID collision does not clean up the independent registration', async () => {
+        const id = 'script-import-collision';
+        managedIds.add(id);
+        const source = "globalThis.Loom.loadExtension({ id: 'script-import-collision', name: 'Independent registration' });\nexport default { activate() {} };";
+        await assert.rejects(ui.saveScript('Import collision', source), /already loaded/);
+        assert.equal(runtime.getExtensionState(id).name, 'Independent registration');
+        assert.equal(runtime.getExtensionState(id).state, 'loaded');
+        assert.equal(ui.listScripts().some(script => script.id === id), false);
+    });
+
+    test('concurrent edits and toggles keep the saved source and running version consistent', async () => {
+        const id = await ui.saveScript('Concurrent edit', moduleSource('old'));
+        const newest = moduleSource('newest');
+        const results = await Promise.allSettled([
+            ui.updateScript(id, newest),
+            ui.updateScript(id, "export default { activate() { throw new Error('later edit failed'); } };"),
+        ]);
+        assert.equal(results[0].status, 'fulfilled');
+        assert.equal(results[1].status, 'rejected');
+        assert.match(results[1].reason.message, /later edit failed.*已恢复旧版本/);
+        assert.equal(runtime.getState(id, 'revision'), 'newest');
+        assert.equal(runtime.getExtensionState(id).state, 'active');
+        assert.equal(ui.listScripts().find(script => script.id === id).length, newest.length);
+        assert.equal(runtime.getState('loom-ui', 'scripts').find(script => script.id === id).source, newest);
+
+        await Promise.all([ui.updateScript(id, moduleSource('before-disable')), ui.setScriptEnabled(id, false)]);
+        assert.equal(runtime.getExtensionState(id), null);
+        assert.equal(runtime.getState('loom-ui', 'scripts').find(script => script.id === id).enabled, false);
+        await ui.setScriptEnabled(id, true);
+        assert.equal(runtime.getState(id, 'revision'), 'before-disable');
+    });
+
+    test('failed new script does not reserve an unsaved ID against a later corrected save', async () => {
+        await assert.rejects(ui.saveScript('Retry new',
+            "export default { activate() { throw new Error('first save fails'); } };"), /first save fails/);
+        const id = await ui.saveScript('Retry new', moduleSource('corrected'));
+        assert.equal(runtime.getExtensionState(id).state, 'active');
+        assert.equal(runtime.getState(id, 'revision'), 'corrected');
+        assert.deepEqual(ui.getInstallProblems(), []);
+    });
+
 });

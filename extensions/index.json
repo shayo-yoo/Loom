@@ -27,7 +27,7 @@
       "entry": "extensions/hello-loom/index.js",
       "dependencies": [],
       "permissions": [],
-      "contentHash": "fnv1a64:99165e1c4d89f3dc"
+      "contentHash": "fnv1a64:3d672977ff5c3cf3"
     },
     {
       "id": "world-book-manager",

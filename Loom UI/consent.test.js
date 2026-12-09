@@ -41,6 +41,18 @@ test('summarizes requests with extension names and the capabilities that declare
     assert.equal(summaries[1].reason, '');
 });
 
+test('consent explains capabilities that require service access permissions without duplicate declarations', () => {
+    const summaries = summarizeRequests({
+        requests: [{ id: 'service-request', extensionId: 'demo', permission: 'p.use' }],
+        extensions,
+        capabilities: [{ extensionId: 'service', id: 'run',
+            permissions: ['p.use'], servicePermissions: ['p.use'],
+            input: { type: 'string' }, output: { type: 'number' } }],
+    });
+    assert.deepEqual(summaries[0].declaredBy, ['service:run']);
+    assert.deepEqual(summaries[0].contracts, [{ id: 'service:run', input: 'string', output: 'number' }]);
+});
+
 test('describes capability contracts compactly', () => {
     assert.equal(describeContract(null), '无');
     assert.equal(describeContract({ type: 'null' }), 'null');

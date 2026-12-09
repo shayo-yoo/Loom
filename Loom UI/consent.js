@@ -57,7 +57,7 @@ export function summarizeRequests({ requests = [], extensions = [], capabilities
     const extensionNames = new Map(extensions.map(extension => [extension.id, extension.name || extension.id]));
     const declaredBy = new Map();
     for (const capability of capabilities) {
-        for (const permission of capability.permissions ?? []) {
+        for (const permission of new Set([...(capability.permissions ?? []), ...(capability.servicePermissions ?? [])])) {
             if (!declaredBy.has(permission)) declaredBy.set(permission, new Map());
             declaredBy.get(permission).set(
                 `${capability.extensionId}:${capability.id}`,

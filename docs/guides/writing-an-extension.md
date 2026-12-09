@@ -1,6 +1,6 @@
 # 写一个 Loom 扩展
 
-这份指南面向第一次给 Loom 写扩展的人。读完后你应当能：新建一个扩展包、让它被 Loom 自动装载、声明权限、调用宿主能力、用 LoomUI 画界面，并知道怎么验证。
+这份指南面向第一次给 Loom 写扩展的人。读完后你应当能：新建一个扩展包、让它被 Loom 自动装载、声明权限、注册和组合公开能力、调用宿主能力、用 LoomUI 画界面，并知道怎么验证。本文对应 0.44.0；可直接运行的独立能力样例见 [A/B/C 验收](../../examples/capability-ecosystem/README.md)。
 
 Loom 运行在 SillyTavern 里，是一个"给扩展用的框架"：它负责扩展的注册、权限、事件、状态和界面基础设施；具体功能由扩展实现。
 
@@ -35,7 +35,7 @@ extensions/hello-loom/
 | `author` | 否 | 作者标识；与 `id` 组成身份 `author:id`。缺省视为 `anonymous` |
 | `entry` | 是 | 包内入口 `.js`，必须存在 |
 | `description` | 否 | 面板与索引里显示 |
-| `dependencies` | 否 | 依赖的扩展 id；激活时它们必须已 `active` |
+| `dependencies` | 否 | 硬依赖扩展 id；激活时必须健康 `active` 或 `unmanaged`（含传递依赖） |
 | `permissions` | 否 | 激活时向用户申请的权限（会弹同意提示） |
 
 `npm run extensions:index` 会对「清单字段 + 入口源码」计算内容哈希并写进索引，Loom 用它识别实际内容；修改入口文件后重新生成索引，哈希会随之变化。
@@ -49,13 +49,13 @@ export default {
 };
 ```
 
-- `activate` 在依赖满足、权限同意后调用；抛错会让扩展进入 `failed` 状态并记录错误，不影响其他扩展。
-- `deactivate` 在卸载前调用；扩展的能力、监听、状态由 Loom 在卸载时统一清理。
+- `activate` 在依赖满足、声明权限已提出申请后调用；不会等待用户同意，受保护调用仍需实际授权。钩子必须同步，不能声明为 async 或返回 Promise/thenable；异步模块工厂仍可使用。抛错会让扩展进入 `failed`，释放该代次资源并恢复激活前可克隆数据；已提交的宿主写入不回滚。
+- `deactivate` 也是同步钩子，用于停止定时器及外部监听。Core 的直接停用保留注册资源与数据但关闭能力入口；完整卸载会统一清理，详见第 4 节。
 - 身份（id/name/version）来自 `manifest.json`，钩子来自代码；加载器会把两者合并。
 
 ## 2. 注册一个能力
 
-能力是扩展对外暴露的、带输入/输出契约的函数。别的扩展通过 `executeCapability` 调用。
+能力是扩展对外暴露的、带输入/输出契约的函数。提供者与调用者都可以是普通扩展；新业务不需要登记 Core 白名单。入口通过代次绑定 client 调用，能力内部通过 context.call 组合。
 
 ```js
 export default {
@@ -64,6 +64,8 @@ export default {
             id: 'hello.greet',
             name: 'Say hello',
             description: '返回一句问候',
+            contractVersion: 1,
+            effects: ['pure'],
             input: {
                 type: 'object',
                 required: ['name'],
@@ -84,30 +86,54 @@ export default {
 
 支持的 schema 子集：`type`（含类型数组）、`enum`、`const`、`required`、`properties`、`items`、`additionalProperties`、`minimum`/`maximum`、`minLength`/`maxLength`、`minItems`/`maxItems`。不支持的写法会在注册时直接报错。输入在调用前校验，输出在返回后校验——不要把未校验的数据传出去。
 
-调用别人的能力：
+在 activate 内创建入口 client，供按钮、计时器等复用；停用或重载后旧 client 永久失效，新一轮 activate 重新创建：
 
 ```js
-const result = await globalThis.Loom.executeCapability('loom-host', 'worlds.list', null, { caller: id });
-if (!result.success) return result.error; // { code, message, details }
-return result.data;
+const client = globalThis.Loom.createCapabilityClient(id);
+const found = client.inspect('loom-host', 'worlds.list', { contractVersion: 1 });
+if (!found.success) { /* 根据 found.error.code 显示不可用原因 */ }
+const result = await client.call('loom-host', 'worlds.list', null, { contractVersion: 1 });
+if (!result.success) { /* 根据 result.error.code 处理拒绝或降级 */ }
+else { /* 使用 result.data */ }
 ```
 
-`caller` 必须是调用方自己的扩展 id；跨扩展调用要显式写目标扩展 id。
+inspect 是同步的瞬时检查，不保证随后的调用一定成功。listCapabilities 可列出描述；显式指定提供者与契约版本，不自动选择替代服务。包 version 与能力 contractVersion 相互独立，后者是默认 1 的正安全整数，调用时精确匹配；不兼容返回 CONTRACT_INCOMPATIBLE。
 
-能力还可以声明两段可选元数据，便于调用方和工具判断契约：
+组合提供者在 handler 中使用 context.call，保留内部生成的 origin、直接 caller、requestId 与调用链。例如 C 将 B 的输出加工后再公开：
+
+```js
+async execute(input, context) {
+    const result = await context.call('capability-example-b', 'double', input, { contractVersion: 1 });
+    if (!result.success) throw Object.assign(new Error(result.error.message), result.error);
+    return { value: result.data.value + 1 };
+}
+```
+
+自调用同样使用 context.call(id, otherCapability, input, options)。重复的（提供者、能力）构成调用环会拒绝，最大 32 帧。handler 内另建 client 或使用旧全局 executeCapability 会开启新根调用，无法保留父链；外部传入的 caller/origin/chain 不构成上游凭据。旧全局入口保留兼容，caller 是协作声明，不是身份认证。
+
+不要直接 return 子调用失败 envelope：它会成为外层成功的 data。应像上例抛出带 code 的错误，或定义明确的业务降级输出；普通异常返回 EXECUTION_FAILED。
+
+输入和输出即使未声明 schema，也必须是有限 JSON 数据（null、字符串、布尔、有限数、普通对象、稠密数组），并在边界复制。undefined 输入转 null，undefined 输出拒绝；函数、DOM/宿主实例、bigint、symbol、访问器、循环引用、稀疏数组及超深数据均拒绝。不得通过公共能力共享私有状态的可变引用。
+
+能力可补充以下声明：
 
 ```js
 globalThis.Loom.registerCapability(id, {
-    id: 'my.tool',
-    name: 'My tool',
+    id: 'my.tool', name: 'My tool',
+    contractVersion: 1,
+    effects: ['read'],
+    hostCompatibility: '说明实际核验过的宿主版本与访问路径',
+    permissions: [],
+    servicePermissions: [],
     errors: [{ code: 'NOT_FOUND', description: '目标不存在' }],
-    compatibility: { since: '0.34.0', deprecated: false },
+    compatibility: { since: '0.44.0', deprecated: false },
     execute: () => null,
 });
 ```
 
-- `errors`：可能返回的错误码（`UPPER_SNAKE_CASE`），仅作说明，不限制运行时实际错误码；
-- `compatibility`：`since` / `deprecated` / `notes`。
+- effects 可为 pure/read/write/generate/unknown；默认 unknown，pure 不与其他类别混用。宿主兼容声明默认空字符串，缺少证据时不编造支持范围。
+- errors、compatibility（since/deprecated/notes）、effects、hostCompatibility 是作者元数据，不授予权限，也不执行宿主版本探测；只有 contractVersion 做精确兼容检查。
+- 普通业务扩展通过公开能力访问宿主。独立适配扩展可集中封装经过核验的宿主 API，记录版本、检测、失败与副作用；无需增加 Core 业务分支，也不会因注册自动获得文件系统或宿主未提供的权限。
 
 自定义数据类型也可以登记稳定的身份（Loom 不解释内容，只做契约命名）：
 
@@ -122,10 +148,11 @@ globalThis.Loom.registerType(id, {
 
 ## 3. 权限
 
-两层：
+能力有两种权限声明，扩展清单负责申请：
 
-1. **能力声明**：`permissions: ['host.worldinfo.write']` 表示"调用我的人需要这个权限"。Core 在 handler 之前统一检查。
-2. **扩展声明**：`manifest.permissions` 表示"我激活时需要这些权限"，卸载后失效。
+1. permissions 是本次操作权限，Core 对已知调用链上的每个请求者检查。例如 A→C→B→Host 写世界书，A/C/B 均需该次写操作的授权，不能借用 B 的授权。
+2. servicePermissions 是使用当前服务的权限，只检查直接 caller；不要求原始 A 继承提供者无关的内部服务权限。
+3. manifest.permissions 只在激活时提出申请，不授予权限。pending/拒绝不阻止激活，调用仍会返回 PERMISSION_DENIED；details.missing/denied/serviceMissing 说明缺口。
 
 ```js
 globalThis.Loom.checkPermission(id, 'host.worldinfo.write');   // 是否已授权
@@ -143,7 +170,15 @@ globalThis.Loom.getState(id, 'counter');         // 当前值
 globalThis.Loom.subscribe(id, 'host:message:sent', payload => { /* ... */ });
 ```
 
-默认卸载（`unloadExtension(id)` / `unregisterExtension(id)`）会清空状态、授权与运行资源。临时停用或重载使用 `{ preserveData: true }`：仍移除订阅、能力、类型、清理钩子和待审批请求，但保留可克隆状态及已授予权限，供同一扩展 id 重新注册时恢复。跨刷新保留需要对应的 store；函数和 DOM 等不可克隆值不保留。宿主事件是白名单转发（`host:chat:changed`、`host:message:sent`、`host:worldinfo:updated` 等），只带 `{ source, event }`，不携带聊天内容。
+全局 state API 保持本地值语义；对外共享请注册能力。异步工作优先使用 client.getState/setState/deleteState（仅当前 owner）或 handler 的 context 同名方法（仅执行提供者），它们复制 JSON 数据并检查代次/请求是否仍有效。
+
+直接 deactivateExtension(id) 先取消调用并使旧 client 失效，随后运行同步停用钩子；保留 state、grants、能力描述、订阅和组件，但 inactive 不接受能力调用。再次激活可对每个保留能力替换一次；同轮重复注册仍拒绝，监听/类型/组件没有替换窗口，作者须自行保持幂等。
+
+需要完整重建时，unloadExtension(id, { preserveData: true }) 后重新 import；面板停用/重载采用这一清理并保留数据的方式。默认 unloadExtension/unregisterExtension 则清空状态、授权与运行资源。跨刷新恢复取决于 store 成功落盘；函数和 DOM 等不可克隆值不保留。
+
+context.signal 会在请求关闭时 abort（包括成功结束），client.signal 随 owner 代次结束。停用、失败、卸载、依赖失效、撤销所需授权、调用 signal 或 timeoutMs 均会结束相关请求；旧 handler 的 context.call/state 与迟到成功被拒。宿主适配器在 await 后、下一次写入前调用 context.assertActive()。已经提交的宿主/网络操作不能回滚，Promise 超时也不能打断同步死循环或任意全局调用。
+
+宿主事件是白名单转发（host:chat:changed、host:message:sent、host:worldinfo:updated 等），只带 { source, event }。core:capability:completed 在已进入 handler 的请求结束后异步发出，仅有 requestId/origin/caller/target/capabilityId/contractVersion/durationMs/success/errorCode，不含输入输出、聊天或密钥。预执行拒绝没有完成事件，应检查返回 envelope；诊断默认不持久化。
 
 ## 5. 界面
 
@@ -170,7 +205,7 @@ const view = globalThis.LoomUI.createView(id, {
 - `key` 用于列表重排：带 `key` 的子节点在重排时保留元素与焦点。
 - `tabs` 与 `modal` 是受控组件：交互只上报意图，由你的 `props` 决定显示状态。
 - 事件处理器的参数是 `{ event, payload, path, viewId, extensionId }`；`select`/`input`/`textarea`/`toggle` 的 `change` 把新值放在 `payload` 里（如 `payload.value`）。
-- 没有 `setRoot` 之外的大范围更新手段：状态驱动时重建整棵树最简单；重建会让输入框失焦，所以只在 `change`（失焦后）触发重建。
+- 更新属性用 setProps，结构变化用 setChildren/reconcileRoot 保留匹配节点；setRoot 用于完整重建。避免每次输入都重建整棵树。
 
 可复用的组合界面建议注册成**复合组件**，而不是把同一棵树复制到多处：
 
@@ -184,7 +219,7 @@ globalThis.LoomUI.registerCompositeComponent(id, {
 // 之后任何视图都可以用 { component: 'greeting', props: { name: 'Loom' } }
 ```
 
-复合组件与普通组件共享身份、属性校验、事件与清理；它内部是一棵嵌套视图，`update` 时重建、`unmount` 时销毁。
+复合组件与普通组件共享身份、属性校验、事件与清理；内部嵌套视图增量协调，卸载时销毁。声明 structure 支持绑定、事件、本地 hooks 和实例 CSS，并可单独导出/导入；非空 CSS 需要浏览器原生 @scope，详见 API_INDEX。
 
 如果界面要放进酒馆自己的面板（而不是浮在页面上），用槽位：
 
@@ -203,16 +238,17 @@ globalThis.LoomUI.unmountFromSlot(id, 'settings');
 如果扩展需要影响模型读到的内容，用注入能力（需要单独授权 `host.prompt.inject`）：
 
 ```js
-await globalThis.Loom.executeCapability('loom-host', 'prompt.set', {
+// client 在本轮 activate 中创建；handler 内改用 context.call。
+await client.call('loom-host', 'prompt.set', {
     text: '保持角色设定，不要跳出。',
     position: 'in_chat',   // in_prompt / in_chat / before_prompt
     depth: 4,
     role: 'system',        // system / user / assistant
     key: 'main',
-}, { caller: id });
+}, { contractVersion: 1 });
 
-await globalThis.Loom.executeCapability('loom-host', 'prompt.list', null, { caller: id });
-await globalThis.Loom.executeCapability('loom-host', 'prompt.clear', { all: true }, { caller: id });
+await client.call('loom-host', 'prompt.list', null, { contractVersion: 1 });
+await client.call('loom-host', 'prompt.clear', { all: true }, { contractVersion: 1 });
 ```
 
 要点：
@@ -220,7 +256,7 @@ await globalThis.Loom.executeCapability('loom-host', 'prompt.clear', { all: true
 - 键会被命名空间化为 `loom:<你的 id>:<key>`，因此不会和其他扩展冲突，也看不到别人的注入；
 - 写入后会回读校验，宿主没存下来会得到 `PROMPT_INJECT_FAILED`；
 - 扩展卸载时它写入的所有注入会自动清除；
-- 目前**不支持**修改生成过程本身（`GENERATION_AFTER_COMMANDS`），只支持向上下文写入。
+- 这是持续提示词槽位；请求级生成前管线的实际时点、等待/取消与结果提交尚待宿主实证，不能用本接口替代。实体文件存储也未因 state 持久化而实现。
 
 ## 7. 脚本：一个文件就够了
 
@@ -286,7 +322,7 @@ const { id, status } = globalThis.LoomUI.registerExternal({
 - `globalThis.Loom.getExtensionState('<id>')` 读取状态与最后错误；
 - `globalThis.LoomUI.isReady()` 判断安装器是否已完成启动（索引与脚本已加载）；
 - 单元测试放在相邻的 `*.test.js`，`npm test` 无需浏览器；
-- 端到端验证用 `npm run verify:browser`（需要酒馆在 8100 运行），并可用 `Emulation` 模拟窄视口。**验证脚本只能修改自己创建的临时数据**。
+- 端到端验证用 npm run verify:browser，按 README 显式配置 LOOM_ST_ROOT/LOOM_ST_USER/LOOM_ST_DATA_ROOT/LOOM_ST_URL 并使用隔离用户。验证脚本只操作本轮夹具，临时设置修改须恢复并核对落盘。
 
 ## 11. 完整例子
 
@@ -295,7 +331,7 @@ const { id, status } = globalThis.LoomUI.registerExternal({
 世界书管理器的两个容易踩的点，也写在代码注释里：
 
 - **读完整内容要用 `worlds.export`**：`worlds.entries` 为展示会把内容截断到 2000 字，拿截断内容回写会毁数据。
-- **`worlds.entry.update` 的 `uid` 是字符串**（`worlds.entry.create` 返回的也是字符串），传数字会得到 `INVALID_INPUT`。
+- worlds.entry.create 返回整数 uid；update/remove 输入需要 String(uid)，直接传数字会得到 INVALID_INPUT。
 
 ## 12. 消息内面板与回执：完整示例
 
@@ -347,7 +383,10 @@ const { id, status } = globalThis.LoomUI.registerExternal({
 | 状态 `failed` + `MANIFEST_INVALID` | manifest 字段不合规（id 非法、entry 不存在） |
 | 调用返回 `PERMISSION_DENIED` | 能力声明了权限而调用方没获授权；先 `requestPermission` |
 | 调用返回 `INVALID_INPUT` | 输入不符合声明的 schema（多余字段也会被拒） |
-| `CAPABILITY_NOT_FOUND` | 目标扩展未激活，或能力 id 写错 |
+| `CAPABILITY_NOT_FOUND` | 目标能力未注册、已卸载，或 id 写错 |
+| `PROVIDER_UNAVAILABLE` | 提供者停用/失败/依赖不健康；恢复后重新发现 |
+| `CONTRACT_INCOMPATIBLE` | 提供者契约版本与 pin 不匹配 |
+| `CALLER_UNAVAILABLE` / `CALL_CANCELLED` | 旧 client 或请求已失效；新 activate 创建 client |
 | 刷新后手动安装的扩展消失 | 安装记录在 `loom-ui` 状态里；检查宿主 settings 是否持久化 |
 | 数据变了但面板没变 | 渲染后标记已被替换，用 `rerenderBlocks` 而不是 `refreshBlocks` |
 | 回执一直不生效 | 没批 `host.chat.read`（读不到消息），或消息不是新消息（索引已被标记处理） |

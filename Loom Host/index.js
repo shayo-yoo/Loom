@@ -185,6 +185,7 @@ function getWorldNames(context) {
 
 const snapshotCapability = {
     id: 'context.snapshot',
+    effects: ['read'],
     name: '宿主快照',
     description: '读取当前角色、聊天和基础环境的只读快照。',
     input: nullInput,
@@ -218,6 +219,7 @@ const snapshotCapability = {
 
 const charactersCapability = {
     id: 'characters.list',
+    effects: ['read'],
     name: '角色列表',
     description: '读取 SillyTavern 角色名称与头像文件名的只读列表。',
     input: nullInput,
@@ -260,17 +262,20 @@ const charactersCapability = {
  */
 const WORLDS_MANAGE_SCOPE = 'host.worldinfo.manage';
 
-async function postWorldRequest(context, path, body) {
+async function postWorldRequest(context, path, body, contextInfo) {
     if (typeof globalThis.fetch !== 'function') {
         throw typedError('HOST_UNSUPPORTED', 'This environment has no fetch() for world-book management.');
     }
     const headers = { 'Content-Type': 'application/json', ...(context.getRequestHeaders?.() ?? {}) };
     let response;
+    contextInfo?.assertActive?.();
     try {
         response = await globalThis.fetch(path, { method: 'POST', headers, body: JSON.stringify(body) });
     } catch (error) {
+        contextInfo?.assertActive?.();
         throw typedError('HOST_UNSUPPORTED', `World-book request failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+    contextInfo?.assertActive?.();
     if (!response || response.ok === false) {
         throw typedError('HOST_UNSUPPORTED', `SillyTavern rejected ${path} (status ${response?.status ?? 'unknown'}).`);
     }
@@ -286,16 +291,22 @@ async function postWorldRequest(context, path, body) {
  * back its previous entries. The endpoint stays only as a fallback for builds
  * without `saveWorldInfo`.
  */
-async function writeWorldBook(context, name, data) {
+async function writeWorldBook(context, name, data, contextInfo) {
+    // Cancellation can prevent the next host operation; it cannot undo a write
+    // already handed to SillyTavern. Older direct handler mocks omit contextInfo.
+    contextInfo?.assertActive?.();
     if (typeof context.saveWorldInfo === 'function') {
         await context.saveWorldInfo(name, data, true);
+        contextInfo?.assertActive?.();
         return;
     }
-    await postWorldRequest(context, '/api/worldinfo/edit', { name, data });
+    await postWorldRequest(context, '/api/worldinfo/edit', { name, data }, contextInfo);
+    contextInfo?.assertActive?.();
 }
 
 const worldsCreateCapability = {
     id: 'worlds.create',
+    effects: ['write'],
     name: '新建世界书',
     description: '新建一本空世界书；需要 host.worldinfo.manage 授权。同名世界书已存在时会拒绝。',
     permissions: [WORLDS_MANAGE_SCOPE],
@@ -311,7 +322,8 @@ const worldsCreateCapability = {
         properties: { name: { type: 'string' }, created: { type: 'boolean' } },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof context.loadWorldInfo !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version does not expose world-book loading.');
@@ -320,8 +332,10 @@ const worldsCreateCapability = {
             throw typedError('WORLD_EXISTS', `World book already exists: ${input.name}`);
         }
 
-        await writeWorldBook(context, input.name, { entries: {} });
+        await writeWorldBook(context, input.name, { entries: {} }, contextInfo);
+        contextInfo?.assertActive?.();
         await context.updateWorldInfoList?.();
+        contextInfo?.assertActive?.();
 
         if (!getWorldNames(context).includes(input.name)) {
             throw typedError('WORLD_CREATE_FAILED', `The host did not register the new world book: ${input.name}`);
@@ -332,6 +346,7 @@ const worldsCreateCapability = {
 
 const worldsRemoveCapability = {
     id: 'worlds.remove',
+    effects: ['write'],
     name: '删除世界书',
     description: '删除整本世界书（破坏性）；需要 host.worldinfo.manage 授权，且必须在 confirm 中原样回写书名。',
     permissions: [WORLDS_MANAGE_SCOPE],
@@ -350,7 +365,8 @@ const worldsRemoveCapability = {
         properties: { name: { type: 'string' }, removed: { type: 'boolean' } },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (input.confirm !== input.name) {
             throw typedError('CONFIRMATION_REQUIRED', 'Deleting a world book requires confirm to repeat its name exactly.', {
@@ -361,8 +377,10 @@ const worldsRemoveCapability = {
             throw typedError('WORLD_NOT_FOUND', `World book not found: ${input.name}`);
         }
 
-        await postWorldRequest(context, '/api/worldinfo/delete', { name: input.name });
+        await postWorldRequest(context, '/api/worldinfo/delete', { name: input.name }, contextInfo);
+        contextInfo?.assertActive?.();
         await context.updateWorldInfoList?.();
+        contextInfo?.assertActive?.();
 
         if (getWorldNames(context).includes(input.name)) {
             throw typedError('WORLD_REMOVE_FAILED', `The host still lists the world book after deletion: ${input.name}`);
@@ -416,6 +434,7 @@ function assertWorldBookData(data) {
 
 const worldsExportCapability = {
     id: 'worlds.export',
+    effects: ['read'],
     name: '导出世界书',
     description: '导出整本世界书的原始数据（含宿主字段），只读；输出与宿主缓存相互隔离。',
     input: {
@@ -461,6 +480,7 @@ const worldsExportCapability = {
 
 const worldsImportCapability = {
     id: 'worlds.import',
+    effects: ['write'],
     name: '导入世界书',
     description: '用导出的数据新建一本世界书（不会覆盖同名书）；需要 host.worldinfo.manage 授权。',
     permissions: [WORLDS_MANAGE_SCOPE],
@@ -483,7 +503,8 @@ const worldsImportCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof context.loadWorldInfo !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version does not expose world-book loading.');
@@ -495,8 +516,10 @@ const worldsImportCapability = {
         const payload = assertWorldBookData(input.data);
         const entries = Object.keys(payload.entries).length;
 
-        await writeWorldBook(context, input.name, payload);
+        await writeWorldBook(context, input.name, payload, contextInfo);
+        contextInfo?.assertActive?.();
         await context.updateWorldInfoList?.();
+        contextInfo?.assertActive?.();
 
         if (!getWorldNames(context).includes(input.name)) {
             throw typedError('WORLD_CREATE_FAILED', `The host did not register the imported world book: ${input.name}`);
@@ -546,6 +569,7 @@ function isWorldGloballySelected(worldName) {
 
 const worldsRenameCapability = {
     id: 'worlds.rename',
+    effects: ['write'],
     name: '重命名世界书',
     description: '重命名世界书并迁移聊天绑定、persona 绑定与全局选中；角色卡绑定时拒绝；需要 host.worldinfo.manage 授权。',
     permissions: [WORLDS_MANAGE_SCOPE],
@@ -571,6 +595,7 @@ const worldsRenameCapability = {
         additionalProperties: false,
     },
     execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof context.loadWorldInfo !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version does not expose world-book loading.');
@@ -626,6 +651,7 @@ const worldsRenameCapability = {
         }
 
         const data = await context.loadWorldInfo(from);
+        contextInfo?.assertActive?.();
         if (!data || typeof data !== 'object' || !data.entries || typeof data.entries !== 'object') {
             throw typedError('WORLD_NOT_FOUND', `World book has no readable entries: ${from}`);
         }
@@ -633,8 +659,10 @@ const worldsRenameCapability = {
         const migrated = [];
 
         // Copy first: the old book survives until the new one is registered.
-        await writeWorldBook(context, to, structuredClone(data));
+        await writeWorldBook(context, to, structuredClone(data), contextInfo);
+        contextInfo?.assertActive?.();
         await context.updateWorldInfoList?.();
+        contextInfo?.assertActive?.();
         if (!getWorldNames(context).includes(to)) {
             throw typedError('WORLD_CREATE_FAILED', `The host did not register the renamed world book: ${to}`);
         }
@@ -663,17 +691,26 @@ const worldsRenameCapability = {
             }
             const failed = [];
             for (const character of references.bound) {
+                contextInfo?.assertActive?.();
+                if (contextInfo?.hasPermission?.('host.characters.write') !== true) {
+                    throw typedError('PERMISSION_DENIED', 'Migrating character-card links requires host.characters.write.', {
+                        missing: ['host.characters.write'],
+                    });
+                }
                 try {
                     const response = await globalThis.fetch('/api/characters/merge-attributes', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', ...(context.getRequestHeaders?.() ?? {}) },
                         body: JSON.stringify({ avatar: character.avatar, data: { extensions: { world: to } } }),
                     });
+                    contextInfo?.assertActive?.();
                     if (!response || response.ok === false) {
                         throw new Error(`status ${response?.status ?? 'unknown'}`);
                     }
                     await context.getOneCharacter?.(character.avatar);
+                    contextInfo?.assertActive?.();
                 } catch (error) {
+                    contextInfo?.assertActive?.();
                     failed.push({
                         avatar: character.avatar,
                         name: character.name,
@@ -690,8 +727,10 @@ const worldsRenameCapability = {
             migrated.push('cards');
         }
 
-        await postWorldRequest(context, '/api/worldinfo/delete', { name: from });
+        await postWorldRequest(context, '/api/worldinfo/delete', { name: from }, contextInfo);
+        contextInfo?.assertActive?.();
         await context.updateWorldInfoList?.();
+        contextInfo?.assertActive?.();
         if (getWorldNames(context).includes(from)) {
             throw typedError('WORLD_REMOVE_FAILED', `The host still lists the old world book: ${from}`);
         }
@@ -701,6 +740,7 @@ const worldsRenameCapability = {
 
 const worldsCapability = {
     id: 'worlds.list',
+    effects: ['read'],
     name: '世界书列表',
     description: '读取 SillyTavern 当前用户可用的世界书名称。',
     input: nullInput,
@@ -739,6 +779,7 @@ function toChatMessage(message, index) {
  */
 const chatMessagesCapability = {
     id: 'chat.messages',
+    effects: ['read'],
     name: '聊天消息',
     description: '分页读取当前聊天的消息（只读，可按文本搜索，需要 host.chat.read 授权）。',
     permissions: ['host.chat.read'],
@@ -816,6 +857,7 @@ const chatMessagesCapability = {
 
 const worldsEntriesCapability = {
     id: 'worlds.entries',
+    effects: ['read'],
     name: '世界书条目',
     description: '分页读取指定世界书的条目（只读），可按子串搜索备注/关键词/内容。',
     input: {
@@ -931,6 +973,7 @@ const WORLDS_ENTRY_UPDATE_FIELDS = Object.freeze({
 
 const worldsEntryUpdateCapability = {
     id: 'worlds.entry.update',
+    effects: ['write'],
     name: '更新世界书条目',
     description: '按条目 uid 更新世界书条目字段（读改写，立即保存）；需要 host.worldinfo.write 授权。',
     permissions: ['host.worldinfo.write'],
@@ -968,7 +1011,8 @@ const worldsEntryUpdateCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof context.loadWorldInfo !== 'function' || typeof context.saveWorldInfo !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version does not expose loadWorldInfo()/saveWorldInfo().');
@@ -978,6 +1022,7 @@ const worldsEntryUpdateCapability = {
         if (updated.length === 0) return { name: input.name, uid: input.uid, updated: [] };
 
         const data = await context.loadWorldInfo(input.name);
+        contextInfo?.assertActive?.();
         const entries = data?.entries;
         // SillyTavern answers a missing book with no entries at all; treat that
         // as "world not found" rather than "entry not found" so the caller can
@@ -998,6 +1043,7 @@ const worldsEntryUpdateCapability = {
 
         // `immediately` bypasses the host's debounce so success means persisted.
         await context.saveWorldInfo(input.name, data, true);
+        contextInfo?.assertActive?.();
         return { name: input.name, uid: String(entry.uid ?? key), updated: updated.sort() };
     },
 };
@@ -1077,6 +1123,7 @@ function allocateWorldUid(entries) {
 
 const worldsEntryCreateCapability = {
     id: 'worlds.entry.create',
+    effects: ['write'],
     name: '新建世界书条目',
     description: '在已有世界书中新建条目（自动分配未被占用的 uid，立即保存）；需要 host.worldinfo.write 授权。',
     permissions: ['host.worldinfo.write'],
@@ -1112,7 +1159,8 @@ const worldsEntryCreateCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof context.loadWorldInfo !== 'function' || typeof context.saveWorldInfo !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version does not expose loadWorldInfo()/saveWorldInfo().');
@@ -1126,6 +1174,7 @@ const worldsEntryCreateCapability = {
         }
 
         const data = await context.loadWorldInfo(input.name);
+        contextInfo?.assertActive?.();
         if (!data || typeof data !== 'object' || !data.entries || typeof data.entries !== 'object') {
             throw typedError('WORLD_NOT_FOUND', `World book not found: ${input.name}`);
         }
@@ -1142,12 +1191,14 @@ const worldsEntryCreateCapability = {
         }
         data.entries[uid] = entry;
         await context.saveWorldInfo(input.name, data, true);
+        contextInfo?.assertActive?.();
         return { name: input.name, uid, created: Object.keys(patch).sort() };
     },
 };
 
 const worldsEntryRemoveCapability = {
     id: 'worlds.entry.remove',
+    effects: ['write'],
     name: '删除世界书条目',
     description: '按 uid 删除世界书条目（立即保存）；需要 host.worldinfo.write 授权。',
     permissions: ['host.worldinfo.write'],
@@ -1170,13 +1221,15 @@ const worldsEntryRemoveCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof context.loadWorldInfo !== 'function' || typeof context.saveWorldInfo !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version does not expose loadWorldInfo()/saveWorldInfo().');
         }
 
         const data = await context.loadWorldInfo(input.name);
+        contextInfo?.assertActive?.();
         const entries = data?.entries;
         if (!entries || typeof entries !== 'object' || Object.keys(entries).length === 0) {
             throw typedError('WORLD_NOT_FOUND', `World book not found or empty: ${input.name}`);
@@ -1189,12 +1242,14 @@ const worldsEntryRemoveCapability = {
 
         delete entries[match[0]];
         await context.saveWorldInfo(input.name, data, true);
+        contextInfo?.assertActive?.();
         return { name: input.name, uid: input.uid, removed: true };
     },
 };
 
 const characterCardCapability = {
     id: 'characters.get',
+    effects: ['read'],
     name: '角色卡详情',
     description: '按角色名或头像文件名读取角色卡字段（只读）；未找到时返回 null。',
     input: {
@@ -1305,6 +1360,7 @@ function findCharacter(context, name) {
  */
 const charactersUpdateCapability = {
     id: 'characters.update',
+    effects: ['write'],
     name: '更新角色卡',
     description: '按角色名或头像文件名更新角色卡文本字段与标签（写入 PNG，需要 host.characters.write 授权）。',
     permissions: [CHARACTERS_WRITE_SCOPE],
@@ -1333,7 +1389,8 @@ const charactersUpdateCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         const character = findCharacter(context, input.name);
         if (!character) {
@@ -1368,8 +1425,10 @@ const charactersUpdateCapability = {
                 body: JSON.stringify({ avatar, data }),
             });
         } catch (error) {
+            contextInfo?.assertActive?.();
             throw typedError('HOST_UNSUPPORTED', `Character write failed: ${error instanceof Error ? error.message : String(error)}`);
         }
+        contextInfo?.assertActive?.();
         if (!response || response.ok === false) {
             // The host refuses to write a card that fails V2 validation; the file is
             // untouched, so this is a rejection rather than a partial write.
@@ -1382,8 +1441,10 @@ const charactersUpdateCapability = {
         if (typeof context.getOneCharacter === 'function') {
             try {
                 await context.getOneCharacter(avatar);
+                contextInfo?.assertActive?.();
                 refreshed = true;
             } catch {
+                contextInfo?.assertActive?.();
                 refreshed = false;
             }
         }
@@ -1429,6 +1490,7 @@ function findCharacterIndex(context, identity) {
 
 const charactersCreateCapability = {
     id: 'characters.create',
+    effects: ['write'],
     name: '创建角色卡',
     description: '新建一张角色卡（可选初始字段）；需要 host.characters.manage 授权。同名角色已存在时拒绝。',
     permissions: [CHARACTERS_MANAGE_SCOPE],
@@ -1456,7 +1518,8 @@ const charactersCreateCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof globalThis.fetch !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This environment has no fetch() for character creation.');
@@ -1485,17 +1548,21 @@ const charactersCreateCapability = {
                 body: JSON.stringify(body),
             });
         } catch (error) {
+            contextInfo?.assertActive?.();
             throw typedError('CHARACTER_CREATE_FAILED', `Character creation failed: ${error instanceof Error ? error.message : String(error)}`);
         }
+        contextInfo?.assertActive?.();
         if (!response || response.ok === false) {
             throw typedError('CHARACTER_CREATE_FAILED', `SillyTavern rejected the character (status ${response?.status ?? 'unknown'}).`);
         }
         const avatar = String(await response.text()).trim();
+        contextInfo?.assertActive?.();
         if (!avatar) {
             throw typedError('CHARACTER_CREATE_FAILED', 'SillyTavern did not return an avatar filename.');
         }
 
         await context.getCharacters?.();
+        contextInfo?.assertActive?.();
         const registered = Array.isArray(context.characters)
             && context.characters.some(item => String(item?.avatar ?? '') === avatar);
         if (!registered) {
@@ -1507,6 +1574,7 @@ const charactersCreateCapability = {
 
 const charactersRemoveCapability = {
     id: 'characters.remove',
+    effects: ['write'],
     name: '删除角色卡',
     description: '按头像文件名删除角色卡（破坏性）；必须在 confirm 中回写头像文件名或角色名；需要 host.characters.manage 授权。',
     permissions: [CHARACTERS_MANAGE_SCOPE],
@@ -1528,7 +1596,8 @@ const charactersRemoveCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof globalThis.fetch !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This environment has no fetch() for character deletion.');
@@ -1565,13 +1634,16 @@ const charactersRemoveCapability = {
                 body: JSON.stringify({ avatar_url: avatar, delete_chats: false }),
             });
         } catch (error) {
+            contextInfo?.assertActive?.();
             throw typedError('CHARACTER_REMOVE_FAILED', `Character deletion failed: ${error instanceof Error ? error.message : String(error)}`);
         }
+        contextInfo?.assertActive?.();
         if (!response || response.ok === false) {
             throw typedError('CHARACTER_REMOVE_FAILED', `SillyTavern rejected the deletion (status ${response?.status ?? 'unknown'}).`, { avatar });
         }
 
         await context.getCharacters?.();
+        contextInfo?.assertActive?.();
         if (Array.isArray(context.characters) && context.characters.some(item => String(item?.avatar ?? '') === avatar)) {
             throw typedError('CHARACTER_REMOVE_FAILED', `The host still lists the character after deletion: ${avatar}`, { avatar });
         }
@@ -1581,6 +1653,7 @@ const charactersRemoveCapability = {
 
 const viewportCapability = {
     id: 'viewport.get',
+    effects: ['read'],
     name: '视口信息',
     description: '读取宿主窗口尺寸与移动端判定，供界面系统做响应式布局。',
     input: nullInput,
@@ -1767,6 +1840,7 @@ function createStateStore() {
 
 const settingsGetCapability = {
     id: 'settings.get',
+    effects: ['read'],
     name: '读取扩展设置',
     description: '读取调用方扩展在酒馆扩展设置中的自有命名空间。',
     input: {
@@ -1793,6 +1867,7 @@ const settingsGetCapability = {
 
 const settingsSetCapability = {
     id: 'settings.set',
+    effects: ['write'],
     name: '写入扩展设置',
     description: '把值写入调用方扩展的自有设置命名空间；需要 host.settings.write 授权。',
     permissions: ['host.settings.write'],
@@ -1820,6 +1895,7 @@ const settingsSetCapability = {
 
 const settingsRemoveCapability = {
     id: 'settings.remove',
+    effects: ['write'],
     name: '删除扩展设置',
     description: '删除调用方扩展自有设置命名空间中的键；需要 host.settings.write 授权。',
     permissions: ['host.settings.write'],
@@ -1849,6 +1925,7 @@ const settingsRemoveCapability = {
 
 const settingsListCapability = {
     id: 'settings.keys',
+    effects: ['read'],
     name: '列出扩展设置键',
     description: '列出调用方扩展自有设置命名空间中的键。',
     input: nullInput,
@@ -1885,6 +1962,7 @@ const CHAT_TEXT_LIMIT = 4000;
 
 const chatAppendCapability = {
     id: 'chat.append',
+    effects: ['write'],
     name: '写入聊天消息',
     description: '向当前聊天追加一条系统消息（generic / assistant_note，默认 generic）；需要 host.chat.write 授权。',
     permissions: ['host.chat.write'],
@@ -1907,7 +1985,8 @@ const chatAppendCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         if (typeof context.sendSystemMessage !== 'function') {
             throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version does not expose sendSystemMessage().');
@@ -1927,6 +2006,7 @@ const chatAppendCapability = {
         try {
             context.sendSystemMessage(type, input.text);
         } catch (error) {
+            contextInfo?.assertActive?.();
             // SillyTavern pushes the message before rendering it, so a render
             // failure can leave a half-written entry behind. Never keep it.
             undo();
@@ -1945,7 +2025,9 @@ const chatAppendCapability = {
 
         // sendSystemMessage renders but does not save; persist explicitly so the
         // message survives a reload.
+        contextInfo?.assertActive?.();
         await context.saveChat?.();
+        contextInfo?.assertActive?.();
         return { appended: true, type, index: after - 1 };
     },
 };
@@ -1967,6 +2049,7 @@ const CHAT_SEND_SCOPE = 'host.chat.send';
 
 const chatInputSetCapability = {
     id: 'chat.input.set',
+    effects: ['write'],
     name: '写入输入框',
     description: '把文本写进聊天输入框，不发送、不写入记录；需要 host.chat.write 授权。',
     permissions: ['host.chat.write'],
@@ -2011,6 +2094,7 @@ const chatInputSetCapability = {
 
 const chatSendCapability = {
     id: 'chat.send',
+    effects: ['write', 'generate'],
     name: '以用户身份发言',
     description: '把文本作为用户消息写入当前聊天，可选触发生成；需要 host.chat.send 授权。只展开宏，不套用宿主的用户输入正则。',
     permissions: [CHAT_SEND_SCOPE],
@@ -2037,7 +2121,8 @@ const chatSendCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         const chat = context.chat;
         if (!getChatId(context) && (!Array.isArray(chat) || chat.length === 0)) {
@@ -2069,6 +2154,7 @@ const chatSendCapability = {
         try {
             context.addOneMessage(message, { scroll: true });
         } catch (error) {
+            contextInfo?.assertActive?.();
             // addOneMessage renders from the pushed entry; a failure must not leave a
             // message the user never typed.
             const index = chat.indexOf(message);
@@ -2078,7 +2164,9 @@ const chatSendCapability = {
                 `The host failed to render the user message: ${error instanceof Error ? error.message : String(error)}`,
             );
         }
+        contextInfo?.assertActive?.();
         await context.saveChat();
+        contextInfo?.assertActive?.();
 
         const index = chat.indexOf(message);
         let generationStarted = false;
@@ -2089,11 +2177,17 @@ const chatSendCapability = {
                 // Awaiting means the caller wants the reply before continuing (an
                 // automated loop), so generation errors are its to handle.
                 await context.generate('normal');
+                contextInfo?.assertActive?.();
                 generationCompleted = true;
             } else {
                 Promise.resolve()
-                    .then(() => context.generate('normal'))
-                    .catch(error => console.error('[Loom Host] chat.send generation failed:', error));
+                    .then(() => {
+                        contextInfo?.assertActive?.();
+                        return context.generate('normal');
+                    })
+                    .catch(error => {
+                        if (error?.code !== 'CALL_CANCELLED') console.error('[Loom Host] chat.send generation failed:', error);
+                    });
             }
         }
         return {
@@ -2119,6 +2213,7 @@ const chatSendCapability = {
  */
 const chatEditCapability = {
     id: 'chat.edit',
+    effects: ['write'],
     name: '编辑聊天消息',
     description: '按索引修改已有消息文本并保存；需要 host.chat.write 授权。返回原文以便撤销。',
     permissions: ['host.chat.write'],
@@ -2142,7 +2237,8 @@ const chatEditCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         const chat = context.chat;
         if (!Array.isArray(chat) || chat.length === 0) {
@@ -2163,8 +2259,10 @@ const chatEditCapability = {
         if (typeof context.updateMessageBlock === 'function') {
             try {
                 await context.updateMessageBlock(input.index, context.chat[input.index]);
+                contextInfo?.assertActive?.();
                 rendered = true;
             } catch (error) {
+                contextInfo?.assertActive?.();
                 context.chat[input.index] = message;
                 throw typedError('MESSAGE_UPDATE_FAILED', `The host could not re-render message ${input.index}: ${error instanceof Error ? error.message : String(error)}`, {
                     index: input.index,
@@ -2176,8 +2274,10 @@ const chatEditCapability = {
         if (typeof context.saveChat === 'function') {
             try {
                 await context.saveChat();
+                contextInfo?.assertActive?.();
                 saved = true;
             } catch {
+                contextInfo?.assertActive?.();
                 saved = false;
             }
         }
@@ -2187,6 +2287,7 @@ const chatEditCapability = {
 
 const chatDeleteCapability = {
     id: 'chat.delete',
+    effects: ['write'],
     name: '删除聊天消息',
     description: '按索引删除一条消息（破坏性）；必须在 expect 中回写当前消息原文；需要 host.chat.write 授权。',
     permissions: ['host.chat.write'],
@@ -2209,7 +2310,8 @@ const chatDeleteCapability = {
         },
         additionalProperties: false,
     },
-    execute: async (input) => {
+    execute: async (input, contextInfo) => {
+        contextInfo?.assertActive?.();
         const context = getHostContext();
         const chat = context.chat;
         if (!Array.isArray(chat) || chat.length === 0) {
@@ -2236,6 +2338,7 @@ const chatDeleteCapability = {
         // `askConfirmation` stays false: consent is Loom's permission gate plus the
         // `expect` echo, and the host dialog cannot be driven from here.
         await context.deleteMessage(input.index, undefined, false, true);
+        contextInfo?.assertActive?.();
         const remaining = Array.isArray(context.chat) ? context.chat.length : chat.length;
         const removed = Math.max(0, before - remaining);
         if (removed === 0) {
@@ -2309,6 +2412,7 @@ function readInjection(context, stKey) {
 
 const promptSetCapability = {
     id: 'prompt.set',
+    effects: ['write'],
     name: 'inject prompt',
     description: 'Write one prompt injection into the generation context; keyed per caller. Requires host.prompt.inject.',
     permissions: [PROMPT_INJECT_SCOPE],
@@ -2367,6 +2471,7 @@ const promptSetCapability = {
 
 const promptClearCapability = {
     id: 'prompt.clear',
+    effects: ['write'],
     name: 'clear prompt injection',
     description: 'Remove this caller\'s prompt injections (one key, or all of them). Requires host.prompt.inject.',
     permissions: [PROMPT_INJECT_SCOPE],
@@ -2423,6 +2528,7 @@ const promptClearCapability = {
 
 const promptListCapability = {
     id: 'prompt.list',
+    effects: ['read'],
     name: 'list prompt injections',
     description: 'List only this caller\'s prompt injections, with a short preview. Requires host.prompt.inject.',
     permissions: [PROMPT_INJECT_SCOPE],
@@ -2470,6 +2576,7 @@ const promptListCapability = {
 
 const promptFilterStatsCapability = {
     id: 'prompt.filterStats',
+    effects: ['read'],
     name: 'prompt filter stats',
     description: 'Counters for the block filter: how many prompt payloads were scanned and how many had blocks removed. Read-only, ungated.',
     input: nullInput,
