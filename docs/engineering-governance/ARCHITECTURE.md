@@ -42,6 +42,16 @@
 
 21. UI has two mount targets: a self-owned element (the panel, the manager) or a **native slot** from the `slots.js` allowlist. A slot mount wraps a normal view in `.loom-slot`, is lazy when the container does not exist yet, replaces a previous mount for the same (extension, slot), and is an unregister cleanup so an extension cannot leave UI inside a host panel.
 
+## 0.46.0 按扩展管理权限
+
+- 权限管理属于所有扩展来源共用的 Loom UI 基础界面，直接在本体实施。Core/Host 的授权检查、公开 API 和持久化 schema 不变；Core 仅同步版本号。
+- 每个当前注册扩展一个折叠组，主列表只合并自身清单、运行申请和已有授权；提供能力的 permissions/servicePermissions 是调用者要求，不能冒充提供者的需求。其它目录权限留在独立高级入口，不在主列表批量操作范围。
+- 单项和批量动作先结束同 pair 的旧 pending，再做最终 grant/revoke，防止过期提示重新授权；不改变 Core 直接 grant 保留 pending 的既有语义。重画保留展开、焦点与滚动，生命周期/权限事件统一刷新。
+- 同意提示改为按扩展的紧凑“管理权限/暂不授权”提醒，管理动作展开同一权限组；面板打开时提醒隐藏。拒绝不记永久黑名单，再次申请仍保持未授权。
+- 复用 ID-scoped grants 和临时 unload preserveData：正常停启、刷新和同 ID 更新保留旧授权，新增且从未获准的权限默认关闭，真正移除仍删除。未注册的停用包不为列权限而执行。
+- 手动 URL 包在重载及重新启用时共用唯一缓存参数；data/blob 地址用 fragment，避免参数污染模块正文。持久入口不改，内置包继续原路径。此适配修复重载新版后停启退回旧模块缓存的问题。
+- 同页身份/公开 grant 的协作边界与宿主保存失败风险维持。方案见 [ADR-20261211-004](decisions/ADR-20261211-004.md)，用户操作见 [权限管理](../guides/permission-management.md)。
+
 ## 0.45.0 本地扩展导入
 
 - 普通 bundled 扩展 local-importer 负责系统文件输入、ZIP/目录读取校验、预览、包存储、模块重定位和独立管理 UI。Core 仅同步版本号，不增加本地包业务；Loom UI 只新增通用 panel 槽，并修复同 ID 重载后 slot cleanup 的绑定标记。原 URL/脚本安装器及 Host 业务能力维持。

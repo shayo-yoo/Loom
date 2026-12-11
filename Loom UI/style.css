@@ -299,34 +299,121 @@
     overflow-wrap: anywhere;
 }
 
+.loom_permission_extension {
+    min-width: 0;
+    margin: 8px 0;
+    padding: 0 10px 8px;
+    border: 1px solid var(--SmartThemeBorderColor, #777);
+    border-radius: 6px;
+}
+
+.loom_permission_extension > summary,
+.loom_permission_advanced > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 44px;
+    padding: 6px 0;
+    cursor: pointer;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+
+.loom_permission_extension > summary::-webkit-details-marker,
+.loom_permission_advanced > summary::-webkit-details-marker {
+    display: none;
+}
+
+.loom_permission_extension > summary::before,
+.loom_permission_advanced > summary::before {
+    content: '▸';
+    flex: 0 0 auto;
+}
+
+.loom_permission_extension[open] > summary::before,
+.loom_permission_advanced[open] > summary::before {
+    content: '▾';
+}
+
+.loom_permission_extension > summary:focus-visible,
+.loom_permission_advanced > summary:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor, #7aa2f7);
+    outline-offset: 2px;
+}
+
+.loom_permission_extension_name {
+    min-width: 0;
+    flex: 1 1 120px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.loom_permission_extension_counts,
+.loom_permission_extension_state,
+.loom_permission_extension_id,
+.loom_permission_status {
+    color: var(--SmartThemeEmColor, #aaa);
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+}
+
+.loom_permission_extension_id {
+    margin: 0 0 6px;
+}
+
 .loom_permission {
-    padding: 12px 0;
+    min-width: 0;
+    padding: 10px 0;
     border-top: 1px solid var(--SmartThemeBorderColor, #777);
 }
 
 .loom_permission_head {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 12px;
+    align-items: center;
+    gap: 6px 10px;
 }
 
 .loom_permission_name {
+    min-width: 0;
+    flex: 1 1 150px;
     font-weight: 700;
     overflow-wrap: anywhere;
 }
 
-.loom_permission_required {
+.loom_permission_required,
+.loom_permission_reason {
     margin: 6px 0;
     color: var(--SmartThemeEmColor, #aaa);
     font-size: 0.9em;
     overflow-wrap: anywhere;
 }
 
-.loom_permission_holders {
+.loom_permission_reason {
+    white-space: pre-wrap;
+}
+
+.loom_permission_batch {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    margin: 6px 0;
+}
+
+.loom_permission_extension .menu_button {
+    min-width: 44px;
+    min-height: 44px;
+    flex: 0 1 auto;
+    justify-content: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.loom_permission_advanced {
+    min-width: 0;
+    margin-top: 8px;
+    border-top: 1px solid var(--SmartThemeBorderColor, #777);
 }
 
 .loom_permission_toggle[data-granted="true"] {

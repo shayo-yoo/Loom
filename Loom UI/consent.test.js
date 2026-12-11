@@ -82,9 +82,8 @@ test('falls back to the extension id and flags undeclared permissions', () => {
     assert.equal(summaries[0].extensionName, 'ghost');
     assert.deepEqual(summaries[0].declaredBy, []);
 
-    const nodes = buildConsentNodes(summaries, {});
-    const texts = JSON.stringify(nodes);
-    assert.match(texts, /当前没有能力声明该权限/);
+    assert.equal(buildConsentNodes(summaries, {}).props.subtitle,
+        '1 个扩展 · 1 项待处理。新权限保持关闭，请按需授权。');
 });
 
 test('sorts requests so the prompt order is stable', () => {
@@ -105,69 +104,50 @@ test('builds nothing when there is nothing to ask', () => {
     assert.equal(buildConsentNodes(), null);
 });
 
-test('builds a card with one approve/deny pair per request', () => {
+test('builds one compact management entry per extension without granting inline', () => {
     const summaries = summarizeRequests({ requests, extensions, capabilities });
-    const nodes = buildConsentNodes(summaries, { approve: () => {}, deny: () => {} });
-
+    const nodes = buildConsentNodes(summaries, {});
     assert.equal(nodes.component, 'card');
     assert.match(nodes.props.title, /权限请求/);
-    assert.match(nodes.props.subtitle, /2 个扩展/);
-    assert.equal(nodes.children.length, 2);
-
-    const labels = [];
-    const walk = node => {
-        if (node.component === 'button') labels.push(node.props.label);
-        for (const child of node.children ?? []) walk(child);
-    };
-    walk(nodes);
-    assert.deepEqual(labels, ['允许', '拒绝', '允许', '拒绝']);
+    assert.match(nodes.props.subtitle, /1 个扩展 · 2 项待处理/);
+    assert.equal(nodes.children.length, 1);
+    const buttons = nodes.children[0].children[1].children;
+    assert.deepEqual(buttons.map(node => node.props.label), ['管理权限', '暂不授权']);
+    assert.match(nodes.children[0].children[0].props.text, /Demo Extension · 2 项未授权/);
 });
 
-test('wires each button to its own request id', () => {
+test('management targets the extension and denial retires only its grouped requests', () => {
     const summaries = summarizeRequests({ requests, extensions, capabilities });
-    const approved = [];
-    const denied = [];
+    const reviewed = [], denied = [];
     const nodes = buildConsentNodes(summaries, {
-        approve: requestId => approved.push(requestId),
-        deny: requestId => denied.push(requestId),
+        review: extensionId => reviewed.push(extensionId),
+        deny: requestIds => denied.push(requestIds),
     });
-
-    const buttons = [];
-    const walk = node => {
-        if (node.component === 'button') buttons.push(node);
-        for (const child of node.children ?? []) walk(child);
-    };
-    walk(nodes);
-
+    const buttons = nodes.children[0].children[1].children;
     buttons[0].on.click();
-    buttons[3].on.click();
-    assert.deepEqual(approved, ['perm-2'], 'the first row approves its own request');
-    assert.deepEqual(denied, ['perm-1'], 'the second row denies its own request');
+    buttons[1].on.click();
+    assert.deepEqual(reviewed, ['demo']);
+    assert.deepEqual(denied, [['perm-2', 'perm-1']]);
 });
 
-test('missing handlers do not throw', () => {
-    const summaries = summarizeRequests({ requests, extensions, capabilities });
-    const nodes = buildConsentNodes(summaries, {});
-    const buttons = [];
-    const walk = node => {
-        if (node.component === 'button') buttons.push(node);
-        for (const child of node.children ?? []) walk(child);
-    };
-    walk(nodes);
-    assert.doesNotThrow(() => buttons[0].on.click());
+test('a long request queue stays bounded and links to all extension groups', () => {
+    const summaries = Array.from({ length: 12 }, (_, index) => ({
+        id: `req-${index}`, extensionId: `ext-${index}`, extensionName: `Ext ${index}`,
+    }));
+    const reviewed = [];
+    const nodes = buildConsentNodes(summaries, { review: id => reviewed.push(id) });
+    assert.equal(nodes.children.length, 4, 'three groups and one all-extensions action');
+    assert.match(nodes.props.subtitle, /12 个扩展 · 12 项待处理/);
+    assert.equal(nodes.children[3].props.label, '查看全部 12 个扩展');
+    nodes.children[3].on.click();
+    assert.deepEqual(reviewed, [null]);
 });
 
-test('includes the reason and falls back when it is missing', () => {
-    const summaries = summarizeRequests({ requests, extensions, capabilities });
-    const nodes = buildConsentNodes(summaries, {});
-    const texts = [];
-    const walk = node => {
-        if (node.component === 'text') texts.push(node.props.text);
-        for (const child of node.children ?? []) walk(child);
-    };
-    walk(nodes);
-    assert.ok(texts.includes('读取聊天上下文'));
-    assert.ok(texts.includes('未提供理由。'));
+test('missing review and denial handlers do not throw or grant', () => {
+    const nodes = buildConsentNodes(summarizeRequests({ requests, extensions, capabilities }));
+    for (const button of nodes.children[0].children[1].children) {
+        assert.doesNotThrow(() => button.on.click());
+    }
 });
 
 test('exposes stable ids for the container and the view', () => {

@@ -159,7 +159,7 @@ globalThis.Loom.checkPermission(id, 'host.worldinfo.write');   // 是否已授�
 globalThis.Loom.requestPermission(id, 'host.worldinfo.write', { reason: '需要写入世界书' });
 ```
 
-`requestPermission` 会触发同意提示（带能力的输入/输出摘要），用户同意后才生效。授权持久化在宿主设置里，刷新后仍在。权限是**访问约束，不是沙箱**——同一页面里的脚本理论上可以绕过，Loom 不承诺对抗恶意脚本。
+`requestPermission` 会显示按扩展合并的紧凑提醒；用户点击“管理权限”后，在 Loom 面板中按扩展展开，查看清单声明、申请原因、相关能力并逐项授权或撤销。能力的 permissions/servicePermissions 是调用方的要求，不表示提供者自己需要它；未声明、未申请的能力权限放在高级入口，须显式手工授予。授权按扩展 ID 保存在宿主设置里，正常停启、重载、更新和刷新后保留；更新新增且从未授予的权限保持关闭，真正移除扩展会删除授权。持久恢复取决于宿主成功保存；拒绝只结束当前申请，再次申请不会自动批准。详见 [权限管理](permission-management.md)。权限是**访问约束，不是沙箱**——同一页面里的脚本理论上可以绕过，Loom 不承诺对抗恶意脚本。
 
 ## 4. 状态与事件
 

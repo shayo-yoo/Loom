@@ -32,6 +32,7 @@ import { loadBrowserPaths, createBrowserDataAccess } from './config.mjs';
 import { probeCompositions } from './compositions.mjs';
 import { probeCapabilityEcosystem } from './capability-ecosystem.mjs';
 import { probeLocalImporter } from './local-importer.mjs';
+import { probePermissionManager } from './permission-manager.mjs';
 
 const RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12);
 const fixtureName = label => '__loom_verify_' + RUN_ID + '_' + label + '__';
@@ -455,59 +456,51 @@ async function probePermissionFlow(cdp) {
 }
 
 async function probeConsent(cdp) {
-    // Approve path: revoke first so the request is genuinely pending.
-    await cdp.evaluate(`const Loom = window.Loom;
-        if (Loom.checkPermission('verify-probe', 'host.worldinfo.write')) Loom.revokePermission('verify-probe', 'host.worldinfo.write');
+    await cdp.evaluate(`document.getElementById('loom_close')?.click();
+        const Loom = window.Loom;
+        Loom.revokePermission('verify-probe', 'host.worldinfo.write');
         Loom.requestPermission('verify-probe', 'host.worldinfo.write', { reason: '验证用请求' });
         return true;`);
-
     const cardText = await cdp.waitFor(`const root = document.getElementById('loom_consent');
         if (!root || root.hidden) return false;
-        const text = root.textContent;
-        return text.includes('Loom 权限请求') && text.includes('host.worldinfo.write') ? text : false;`,
-    8_000, 'consent card for a pending request');
-
-    assertThat('consent card appears for a pending request', Boolean(cardText), String(cardText ?? '').slice(0, 80));
-    assertThat('consent card explains the reason', String(cardText).includes('验证用请求'));
-    assertThat('consent card names the declaring capability', String(cardText).includes('loom-host:worlds.entry.update'));
-
-    const approved = await cdp.evaluate(`const root = document.getElementById('loom_consent');
-        // The card lists every pending request (bundled packages may request
-        // permissions too), so click the button inside the probe's own block.
-        const blocks = [...root.querySelectorAll('section, div')]
-            .filter(node => node.textContent.includes('Verify Probe') && node.querySelectorAll('button').length === 2);
-        const block = blocks[0];
-        const button = block ? [...block.querySelectorAll('button')].find(node => node.textContent.trim() === '允许') : null;
-        if (!button) return { found: false };
-        button.click();
-        return { found: true, granted: window.Loom.checkPermission('verify-probe', 'host.worldinfo.write') };`);
-    assertThat('approving through the prompt grants the permission', approved.found && approved.granted === true, JSON.stringify(approved));
-
-    const cleared = await cdp.waitFor(`const root = document.getElementById('loom_consent');
-        if (!root) return 'hidden';
-        const blocks = [...root.querySelectorAll('section, div')]
-            .filter(node => node.textContent.includes('Verify Probe') && node.querySelectorAll('button').length === 2);
-        return blocks.length === 0 ? 'hidden' : false;`,
-    5_000, 'consent card cleared after approval');
-    assertThat('consent card clears after approval', cleared === 'hidden');
-
-    // Deny path: the permission must stay unheld.
-    await cdp.evaluate(`const Loom = window.Loom;
-        if (Loom.checkPermission('verify-probe', 'host.chat.read')) Loom.revokePermission('verify-probe', 'host.chat.read');
+        return root.textContent.includes('Verify Probe') ? root.textContent : false;`,
+    8_000, 'compact management reminder for a pending request');
+    assertThat('compact permission reminder appears without granting',
+        cardText.includes('管理权限') && cardText.includes('暂不授权'));
+    const opened = await cdp.evaluate(`const root = document.getElementById('loom_consent');
+        const block = [...root.querySelectorAll('section, div')]
+            .find(node => node.textContent.includes('Verify Probe') && node.querySelectorAll('button').length === 2);
+        const button = [...(block?.querySelectorAll('button') ?? [])].find(node => node.textContent.trim() === '管理权限');
+        button?.click();
+        const group = document.querySelector('[data-permission-extension="verify-probe"]');
+        return { found: Boolean(button), open: group?.open, text: group?.textContent,
+            overlayHidden: document.getElementById('loom_consent')?.hidden };`);
+    assertThat('management reminder opens the requesting extension and stops overlaying the panel',
+        opened.found && opened.open && opened.overlayHidden, JSON.stringify(opened));
+    assertThat('permission group explains the reason', opened.text?.includes('验证用请求'));
+    assertThat('permission group names the declaring capability', opened.text?.includes('loom-host:worlds.entry.update'));
+    const approved = await cdp.evaluate(`const group = document.querySelector('[data-permission-extension="verify-probe"]');
+        const button = [...group.querySelectorAll('.loom_permission_toggle')]
+            .find(node => node.dataset.permission === 'host.worldinfo.write');
+        button?.click();
+        return { found: Boolean(button), granted: window.Loom.checkPermission('verify-probe', 'host.worldinfo.write'),
+            requests: window.Loom.listPermissionRequests().filter(entry => entry.extensionId === 'verify-probe').length };`);
+    assertThat('approval through the extension group grants and retires the pending request',
+        approved.found && approved.granted && approved.requests === 0, JSON.stringify(approved));
+    await cdp.evaluate(`document.getElementById('loom_close')?.click();
+        const Loom = window.Loom;
+        Loom.revokePermission('verify-probe', 'host.chat.read');
         Loom.requestPermission('verify-probe', 'host.chat.read', { reason: '应被拒绝' });
         return true;`);
     await cdp.waitFor(`const root = document.getElementById('loom_consent');
-        return Boolean(root && !root.hidden && root.textContent.includes('host.chat.read'));`, 8_000, 'deny prompt');
-
+        return Boolean(root && !root.hidden && root.textContent.includes('Verify Probe'));`, 8_000, 'group denial reminder');
     const denied = await cdp.evaluate(`const root = document.getElementById('loom_consent');
-        const blocks = [...root.querySelectorAll('section, div')]
-            .filter(node => node.textContent.includes('Verify Probe') && node.querySelectorAll('button').length === 2);
-        const block = blocks[0];
-        const button = block ? [...block.querySelectorAll('button')].find(node => node.textContent.trim() === '拒绝') : null;
-        if (!button) return { found: false };
-        button.click();
-        return { found: true, granted: window.Loom.checkPermission('verify-probe', 'host.chat.read') };`);
-    assertThat('denying through the prompt leaves the permission unheld', denied.found && denied.granted === false, JSON.stringify(denied));
+        const block = [...root.querySelectorAll('section, div')]
+            .find(node => node.textContent.includes('Verify Probe') && node.querySelectorAll('button').length === 2);
+        const button = [...(block?.querySelectorAll('button') ?? [])].find(node => node.textContent.trim() === '暂不授权');
+        button?.click();
+        return { found: Boolean(button), granted: window.Loom.checkPermission('verify-probe', 'host.chat.read') };`);
+    assertThat('denying a grouped reminder leaves the permission unheld', denied.found && !denied.granted, JSON.stringify(denied));
     const probeRequests = await cdp.evaluate("return window.Loom.listPermissionRequests().filter(entry => entry.extensionId === 'verify-probe').length;");
     assertThat('denial leaves no open probe request', probeRequests === 0, `probe requests=${probeRequests}`);
 }
@@ -2985,6 +2978,7 @@ async function main() {
         await runProbe('reload restore', probeReloadRestore, cdp);
         await runProbe('extension management', probeExtensionManagement, cdp);
         await runProbe('scripts', probeScripts, cdp);
+        await runProbe('permission manager', page => probePermissionManager(page, assertThat, RUN_ID), cdp);
         await runProbe('mobile layout', probeMobileLayout, cdp);
 
         const loomErrors = consoleErrors.filter(message => /loom/i.test(message));

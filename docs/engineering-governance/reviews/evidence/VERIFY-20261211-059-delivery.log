@@ -1,0 +1,10 @@
+Loom 0.46.0 final delivery audit
+PASS: 10 current documents; 129 local links; 0 broken.
+PASS: 59 primary CHANGE-IDs unique; all match filenames.
+PASS: runtime, package and ST manifest all 0.46.0.
+PASS: 4 bundled extensions; saved index and manifest/source fingerprints match.
+PASS: final Node 552/552 and browser 363/363; 30 permission and 31 importer checks; settings disk restoration verified.
+KNOWN FAIL: structural governance exit 1: 51 errors / 316 warnings (5 missing split/config documents; 46 body-reference duplicate reports); primary IDs separately verified above.
+Publication: 0.45.0 previously pushed at c76c93bc987a67ea8936eb23e63586037ca8b95b; 0.46.0 remains uncommitted local work.
+PASS: git diff --check.
+PASS: isolated acceptance service stopped; 5817 has no listener.

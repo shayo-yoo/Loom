@@ -49,6 +49,7 @@ import {
     PERMISSION_SECTION_ID,
     PERMISSION_TOGGLE_CLASS,
     buildPermissionSectionHtml,
+    applyPermissionDecision,
     countGranted,
     summarizePermissions,
 } from './permissions.js';
@@ -85,6 +86,7 @@ const HOST_EVENTS = Object.freeze([
 
 let eventsWired = false;
 let consentView = null;
+let permissionUpdateActive = false;
 
 /**
  * Extension installer.
@@ -347,6 +349,16 @@ async function bootExtensions() {
     renderExternalSection();
 }
 
+let sourceReloadCounter = 0;
+function refreshedSource(source) {
+    if (source.bundled) return source;
+    const url = new URL(source.entry, LOOM_ROOT);
+    const token = `${Date.now()}-${++sourceReloadCounter}`;
+    if (url.protocol === 'data:' || url.protocol === 'blob:') url.hash = `loomReload=${token}`;
+    else url.searchParams.set('loomReload', token);
+    return { ...source, entry: url.href };
+}
+
 /** Enable or disable an installed package without touching its files. */
 async function setExtensionEnabled(identity, enabled) {
     const source = findSource(identity);
@@ -364,7 +376,7 @@ async function setExtensionEnabled(identity, enabled) {
         // failed: unload first (idempotent) so a stale loader record cannot make
         // the re-import fail with "already loaded", then import from the source.
         if (source.id) runtime?.unloadExtension?.(source.id, { preserveData: true });
-        await importSource(source);
+        await importSource(refreshedSource(source));
         startImported([]);
     }
     renderInstaller();
@@ -385,14 +397,12 @@ async function reloadExtension(identity) {
     if (source.id) runtime?.unloadExtension?.(source.id, { preserveData: true });
     persistDisabledIds(disabledIds.filter(id => id !== (source.id ?? identity)));
 
-    const entry = source.bundled
-        ? source.entry
-        : `${source.entry}${source.entry.includes('?') ? '&' : '?'}loomReload=${Date.now()}`;
-    await importSource({ ...source, entry });
+    const fresh = refreshedSource(source);
+    await importSource(fresh);
     startImported([]);
     renderInstaller();
     renderExtensionStates();
-    return entry;
+    return fresh.entry;
 }
 
 /**
@@ -1197,18 +1207,73 @@ function permissionRows() {
     return summarizePermissions({
         capabilities: runtime?.listCapabilities?.() ?? [],
         extensions: runtime?.listExtensions?.() ?? [],
+        states: runtime?.listExtensionStates?.() ?? [],
         granted: runtime?.listPermissions?.() ?? [],
+        requests: runtime?.listPermissionRequests?.() ?? [],
     });
 }
 
 function renderPermissions() {
     const container = document.getElementById(PERMISSION_SECTION_ID);
     if (!container) return;
-
+    const opened = [...container.querySelectorAll('details[data-permission-extension][open]')]
+        .map(node => node.dataset.permissionExtension);
+    const advanced = [...container.querySelectorAll('details[data-permission-advanced][open]')]
+        .map(node => node.dataset.permissionAdvanced);
+    const scrollContainer = container.closest('.loom_panel_content');
+    const scrollTop = scrollContainer?.scrollTop;
+    const focused = document.activeElement;
+    const focusData = focused && container.contains(focused) ? {
+        extensionId: focused.dataset?.extension,
+        permission: focused.dataset?.permission,
+        batch: focused.dataset?.permissionBatch,
+        summary: focused.closest?.('[data-permission-extension]')?.dataset.permissionExtension,
+        advanced: focused.closest?.('[data-permission-advanced]')?.dataset.permissionAdvanced,
+        tag: focused.tagName,
+    } : null;
     const rows = permissionRows();
-    container.innerHTML = buildPermissionSectionHtml(rows);
+    container.innerHTML = buildPermissionSectionHtml(rows, { openExtensions: opened });
+    for (const node of container.querySelectorAll('details[data-permission-advanced]')) {
+        if (advanced.includes(node.dataset.permissionAdvanced)) node.open = true;
+    }
+    if (focusData) {
+        const replacement = [...container.querySelectorAll('button')].find(node =>
+            node.dataset.extension === focusData.extensionId &&
+            (focusData.permission ? node.dataset.permission === focusData.permission :
+                focusData.batch && node.dataset.permissionBatch === focusData.batch));
+        const group = [...container.querySelectorAll('[data-permission-extension]')]
+            .find(node => node.dataset.permissionExtension === focusData.summary);
+        const advancedSummary = focusData.advanced ? [...container.querySelectorAll('[data-permission-advanced]')]
+            .find(node => node.dataset.permissionAdvanced === focusData.advanced)?.querySelector('summary') : null;
+        const replacementHidden = replacement?.closest('[data-permission-advanced]')?.open === false;
+        const target = focusData.tag === 'SUMMARY' ? advancedSummary ?? group?.querySelector('summary') :
+            !replacementHidden && replacement ? replacement : group?.querySelector('summary');
+        target?.focus?.({ preventScroll: true });
+    }
+    if (scrollContainer && Number.isFinite(scrollTop)) scrollContainer.scrollTop = scrollTop;
     const count = document.getElementById('loom_permission_count');
     if (count) count.textContent = String(countGranted(rows));
+}
+
+function refreshPermissionSurfaces() {
+    if (permissionUpdateActive) return;
+    renderPermissions();
+    renderConsent();
+    updateSettingsEntry();
+}
+
+function openPermissionManager(extensionId = null) {
+    renderPanel();
+    const container = document.getElementById(PERMISSION_SECTION_ID);
+    const section = container?.closest('details.loom_section');
+    if (section) section.open = true;
+    const group = [...(container?.querySelectorAll('[data-permission-extension]') ?? [])]
+        .find(node => node.dataset.permissionExtension === extensionId);
+    if (group) group.open = true;
+    const target = group?.querySelector('summary') ?? section?.querySelector('summary');
+    target?.scrollIntoView?.({ block: 'nearest' });
+    target?.focus?.({ preventScroll: true });
+    renderConsent();
 }
 
 function ensureConsentContainer() {
@@ -1244,16 +1309,19 @@ function renderConsent() {
     if (!runtime?.listPermissionRequests) return;
     const container = ensureConsentContainer();
     const summaries = summarizeRequests({
-        requests: runtime.listPermissionRequests(),
+        requests: runtime.listPermissionRequests().filter(request =>
+            !runtime.checkPermission(request.extensionId, request.permission)),
         extensions: runtime.listExtensions(),
         capabilities: runtime.listCapabilities(),
     });
     const root = buildConsentNodes(summaries, {
-        approve: requestId => resolvePermissionRequest(requestId, true),
-        deny: requestId => resolvePermissionRequest(requestId, false),
+        review: openPermissionManager,
+        deny: requestIds => {
+            for (const requestId of requestIds) resolvePermissionRequest(requestId, false);
+        },
     });
 
-    if (!root) {
+    if (!root || document.getElementById(PANEL_ID)?.classList.contains('open')) {
         consentView?.destroy();
         consentView = null;
         container.hidden = true;
@@ -1407,23 +1475,33 @@ function renderExternalSection() {
         }).join('');
 }
 
-function togglePermission(button) {    const permission = button.dataset.permission;
+function changePermissionGrants(extensionId, permissions, approved) {
+    const status = document.getElementById('loom_permission_status');
+    permissionUpdateActive = true;
+    try {
+        for (const permission of permissions) applyPermissionDecision(runtime, extensionId, permission, approved);
+        if (status) status.textContent = '授权选择已更新。已授予权限会在停用、重新启用和正常更新后保留。';
+    } catch (error) {
+        if (status) status.textContent = `未能完成权限修改：${error instanceof Error ? error.message : String(error)}`;
+        console.error('[Loom] Failed to change permission grant:', error);
+    } finally {
+        permissionUpdateActive = false;
+        refreshPermissionSurfaces();
+    }
+}
+
+function togglePermission(button) {
+    const permission = button.dataset.permission;
     const extensionId = button.dataset.extension;
     if (!permission || !extensionId || !runtime) return;
+    changePermissionGrants(extensionId, [permission], !runtime.checkPermission(extensionId, permission));
+}
 
-    // Read the live grant state from Core instead of the rendered attribute: the
-    // DOM can be stale when a grant changed elsewhere (consent prompt, another
-    // surface), and a stale attribute would flip the toggle the wrong way.
-    const granted = runtime.checkPermission(extensionId, permission);
-    try {
-        if (granted) runtime.revokePermission(extensionId, permission);
-        else runtime.grantPermission(extensionId, permission);
-    } catch (error) {
-        console.error('[Loom] Failed to change permission grant:', error);
-        return;
-    }
-    renderPermissions();
-    updateSettingsEntry();
+function changePermissionBatch(button) {
+    const row = permissionRows().find(entry => entry.extensionId === button.dataset.extension);
+    if (!row) return;
+    changePermissionGrants(row.extensionId, row.permissions.map(entry => entry.permission),
+        button.dataset.permissionBatch === 'grant');
 }
 
 function renderEvents() {
@@ -1529,6 +1607,7 @@ function renderPanel() {
     void refreshViewport().then(updateSettingsEntry);
     panel.classList.add('open');
     panel.setAttribute('aria-hidden', 'false');
+    renderConsent();
 }
 
 function closePanel() {
@@ -1536,6 +1615,7 @@ function closePanel() {
     if (!panel) return;
     panel.classList.remove('open');
     panel.setAttribute('aria-hidden', 'true');
+    renderConsent();
 }
 
 async function refreshViewport() {
@@ -1645,8 +1725,13 @@ function installPanel() {
                     </div>
                 </details>
                 <details class="loom_section" data-section="permissions">
-                    <summary>权限</summary>
-                    <div class="loom_section_body"><div id="${PERMISSION_SECTION_ID}"></div></div>
+                    <summary>权限管理（按扩展）</summary>
+                    <div class="loom_section_body">
+                        <p class="loom_hint">展开扩展后按需授权或撤销。已授予权限会保存，停用、重新启用和正常更新后继续有效；新增权限默认关闭。</p>
+                        <p class="loom_hint">下方列出当前已加载扩展。已停用的扩展请启用后管理；移除扩展会删除其授权。</p>
+                        <p class="loom_hint" id="loom_permission_status" role="status" aria-live="polite"></p>
+                        <div id="${PERMISSION_SECTION_ID}"></div>
+                    </div>
                 </details>
                 <details class="loom_section" data-section="events">
                     <summary>事件监听</summary>
@@ -1672,6 +1757,8 @@ function installPanel() {
     document.getElementById(PERMISSION_SECTION_ID)?.addEventListener('click', event => {
         const toggle = event.target.closest(`.${PERMISSION_TOGGLE_CLASS}`);
         if (toggle) togglePermission(toggle);
+        const batch = event.target.closest('[data-permission-batch]');
+        if (batch) changePermissionBatch(batch);
     });
     panel.addEventListener('click', event => {
         if (event.target === panel) closePanel();
@@ -1706,12 +1793,8 @@ function wireEvents() {
         });
     }
     // Consent prompts are driven by Core, not by polling.
-    runtime.subscribe(EXTENSION_ID, 'core:permission:requested', () => renderConsent());
-    runtime.subscribe(EXTENSION_ID, 'core:permission:resolved', () => {
-        renderConsent();
-        renderPermissions();
-        updateSettingsEntry();
-    });
+    runtime.subscribe(EXTENSION_ID, 'core:permission:requested', refreshPermissionSurfaces);
+    runtime.subscribe(EXTENSION_ID, 'core:permission:resolved', refreshPermissionSurfaces);
     // Extension lifecycle changes must show up without reopening the panel.
     for (const eventName of [
         'core:extension:loaded',
@@ -1725,7 +1808,7 @@ function wireEvents() {
             renderExtensionStates();
             renderInstaller();
             renderScripts();
-            updateSettingsEntry();
+            refreshPermissionSurfaces();
         });
     }
 }

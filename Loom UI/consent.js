@@ -90,74 +90,43 @@ export function summarizeRequests({ requests = [], extensions = [], capabilities
 }
 
 /**
- * Build the consent prompt as a Loom UI node tree.
- *
- * @param {Array} summaries Output of `summarizeRequests`.
- * @param {{ approve: (requestId: string) => void, deny: (requestId: string) => void }} handlers
- * @returns {object|null} A `card` node, or null when there is nothing to ask.
+ * Keep automatic requests compact. Grants are edited in the shared permission
+ * section, so a long queue never becomes a second permission management UI.
  */
 export function buildConsentNodes(summaries = [], handlers = {}) {
     if (summaries.length === 0) return null;
-
-    const rows = summaries.map(summary => ({
-        component: 'column',
+    const groups = new Map();
+    for (const summary of summaries) {
+        if (!groups.has(summary.extensionId)) groups.set(summary.extensionId, {
+            extensionId: summary.extensionId, name: summary.extensionName, requestIds: [],
+        });
+        groups.get(summary.extensionId).requestIds.push(summary.id);
+    }
+    const entries = [...groups.values()];
+    const rows = entries.slice(0, 3).map(group => ({
+        component: 'column', key: group.extensionId,
         props: { gap: 4 },
         children: [
-            {
-                component: 'text',
-                props: { text: `${summary.extensionName} 请求 ${summary.permission}`, variant: 'title' },
-            },
-            ...(summary.declaredBy.length > 0
-                ? [{
-                    component: 'text',
-                    props: {
-                        text: `所需能力：${summary.declaredBy.join('、')}`,
-                        variant: 'caption',
-                        tone: 'muted',
-                    },
-                }, {
-                    // What the granted capability would actually send and return.
-                    component: 'text',
-                    props: {
-                        text: `输入 ${summary.contracts[0].input} → 输出 ${summary.contracts[0].output}`,
-                        variant: 'caption',
-                        tone: 'muted',
-                    },
-                }]
-                : [{
-                    component: 'text',
-                    props: { text: '当前没有能力声明该权限。', variant: 'caption', tone: 'warning' },
-                }]),
-            {
-                component: 'text',
-                props: { text: summary.reason || '未提供理由。', variant: 'caption', tone: 'muted' },
-            },
-            {
-                component: 'row',
-                props: { gap: 8 },
-                children: [
-                    {
-                        component: 'button',
-                        props: { label: '允许', variant: 'primary' },
-                        on: { click: () => handlers.approve?.(summary.id) },
-                    },
-                    {
-                        component: 'button',
-                        props: { label: '拒绝' },
-                        on: { click: () => handlers.deny?.(summary.id) },
-                    },
-                ],
-            },
+            { component: 'text', props: {
+                text: `${group.name} · ${group.requestIds.length} 项未授权`, variant: 'caption',
+            } },
+            { component: 'row', props: { gap: 8 }, children: [
+                { component: 'button', props: { label: '管理权限', variant: 'primary' },
+                    on: { click: () => handlers.review?.(group.extensionId) } },
+                { component: 'button', props: { label: '暂不授权' },
+                    on: { click: () => handlers.deny?.([...group.requestIds]) } },
+            ] },
         ],
     }));
-
+    if (entries.length > 3) rows.push({
+        component: 'button', props: { label: `查看全部 ${entries.length} 个扩展` },
+        on: { click: () => handlers.review?.(null) },
+    });
     return {
         component: 'card',
         props: {
             title: 'Loom 权限请求',
-            subtitle: summaries.length === 1
-                ? '一个扩展请求授权，允许后将写入设置。'
-                : `${summaries.length} 个扩展请求授权，允许后将写入设置。`,
+            subtitle: `${entries.length} 个扩展 · ${summaries.length} 项待处理。新权限保持关闭，请按需授权。`,
         },
         children: rows,
     };

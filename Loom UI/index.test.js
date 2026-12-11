@@ -332,6 +332,39 @@ describe('UI facade with real Core and Host persistence', { concurrency: false }
         assert.deepEqual(ui.getInstallProblems(), []);
     });
 
+    test('package updates retain old grants but newly declared permissions stay closed across re-enable', async () => {
+        const id = 'ui-permission-update';
+        const added = 'integration.new-permission';
+        const entry = await makePackage(id);
+        approveWrite(id);
+        const oldHash = runtime.listExtensions().find(extension => extension.id === id).contentHash;
+        await writeFile(new URL(entry), moduleSource('updated', {
+            id, name: id, version: '2.0.0', content: `${id}:updated`,
+            permissions: [WRITE_PERMISSION, added],
+        }));
+        await ui.reloadExtension(id);
+        assert.notEqual(runtime.listExtensions().find(extension => extension.id === id).contentHash, oldHash);
+        assert.equal(runtime.checkPermission(id, WRITE_PERMISSION), true);
+        assert.equal(runtime.checkPermission(id, added), false);
+        assert.deepEqual(persistedGrants(id), [WRITE_PERMISSION]);
+        assert.deepEqual(requestsFor(id).map(request => request.permission), [added]);
+        await ui.setExtensionEnabled(id, false);
+        await ui.setExtensionEnabled(id, true);
+        assert.equal(runtime.checkPermission(id, WRITE_PERMISSION), true);
+        assert.equal(runtime.checkPermission(id, added), false);
+        assert.deepEqual(requestsFor(id).map(request => request.permission), [added]);
+        runtime.registerCapability(id, {
+            id: 'new-permission', name: 'New gated calculation', permissions: [added],
+            input: { type: 'null' }, output: { type: 'number' }, execute: () => 42,
+        });
+        assert.equal((await runtime.executeCapability(id, 'new-permission', null, { caller: id })).error?.code,
+            'PERMISSION_DENIED');
+        runtime.resolvePermissionRequest(requestsFor(id)[0].id, { approved: true });
+        assert.deepEqual(await runtime.executeCapability(id, 'new-permission', null, { caller: id }),
+            { success: true, data: 42 });
+        assert.deepEqual(persistedGrants(id), [WRITE_PERMISSION, added].sort());
+    });
+
     test('rescanning an inactive bundled package preserves state and approvals during re-import', async () => {
         const id = 'ui-retention-bundled';
         await makePackage(id, { bundled: true });
