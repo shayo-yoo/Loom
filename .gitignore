@@ -5,3 +5,4 @@ Thumbs.db
 # Keep referenced acceptance evidence reproducible in the repository.
 !docs/engineering-governance/reviews/evidence/VERIFY-20261209-053-browser.log
 !docs/engineering-governance/reviews/evidence/VERIFY-20261210-054-*.log
+!docs/engineering-governance/reviews/evidence/VERIFY-20261211-057-*.log

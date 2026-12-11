@@ -1,6 +1,6 @@
 # 写一个 Loom 扩展
 
-这份指南面向第一次给 Loom 写扩展的人。读完后你应当能：新建一个扩展包、让它被 Loom 自动装载、声明权限、注册和组合公开能力、调用宿主能力、用 LoomUI 画界面，并知道怎么验证。本文对应 0.44.0；可直接运行的独立能力样例见 [A/B/C 验收](../../examples/capability-ecosystem/README.md)。
+这份指南面向第一次给 Loom 写扩展的人。读完后你应当能：新建一个扩展包、让它被 Loom 自动装载、声明权限、注册和组合公开能力、调用宿主能力、用 LoomUI 画界面，并知道怎么验证。本文对应 0.45.0；可直接运行的独立能力样例见 [A/B/C 验收](../../examples/capability-ecosystem/README.md)。本地 ZIP/目录包的安装与模块兼容规则见 [本地导入指南](local-extension-import.md)。
 
 Loom 运行在 SillyTavern 里，是一个"给扩展用的框架"：它负责扩展的注册、权限、事件、状态和界面基础设施；具体功能由扩展实现。
 
@@ -38,7 +38,7 @@ extensions/hello-loom/
 | `dependencies` | 否 | 硬依赖扩展 id；激活时必须健康 `active` 或 `unmanaged`（含传递依赖） |
 | `permissions` | 否 | 激活时向用户申请的权限（会弹同意提示） |
 
-`npm run extensions:index` 会对「清单字段 + 入口源码」计算内容哈希并写进索引，Loom 用它识别实际内容；修改入口文件后重新生成索引，哈希会随之变化。
+`npm run extensions:index` 会对仓库 bundled 包的「清单字段 + 入口源码」计算内容哈希并写进索引，修改入口后需重新生成。本地 ZIP/文件夹包通过“本地扩展导入”安装，无需改索引，目录名不要求等于 ID，入口也支持 `.mjs`；其 SHA-256 覆盖全部规范路径与文件字节。完整差异见 [本地导入指南](local-extension-import.md)。
 
 `index.js` 默认导出一个对象或返回该对象的函数：
 

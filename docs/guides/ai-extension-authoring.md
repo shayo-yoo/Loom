@@ -35,7 +35,7 @@ export default {
 };
 ```
 
-仓库内 bundled 包执行 npm run extensions:index；独立模块可用 LoomUI.installExtension(url)，无需更新索引或 Core。钩子必须同步，不返回 Promise；模块工厂可异步。激活时仅申请权限，不等待批准；抛错进入 failed 并释放该代次资源/恢复可克隆数据，不能回滚已提交的宿主副作用。
+仓库内 bundled 包执行 npm run extensions:index；独立模块可用 LoomUI.installExtension(url)，无需更新索引或 Core。本地 ZIP/目录由普通 local-importer 扩展管理，清单 entry 可为 .js/.mjs，包中使用相对 ESM、@loom/core 或 globalThis.Loom；不支持计算式 import、裸 npm/Node require。字面量资源使用 new URL('./资源', import.meta.url)，完整限制见 [本地包指南](local-extension-import.md)。本地包字节仅保存于当前浏览器/origin/酒馆账户的 IndexedDB，不等于宿主实体文件；不要把临时 blob URL 交给 URL 安装器。钩子必须同步，不返回 Promise；模块工厂可异步。激活时仅申请权限，不等待批准；抛错进入 failed 并释放该代次资源/恢复可克隆数据，不能回滚已提交的宿主副作用。
 
 ## 2. 注册能力（对外接口）
 

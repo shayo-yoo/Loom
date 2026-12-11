@@ -1,8 +1,15 @@
 # API Index
 
+## Host installation and discovery
+
+- ST owns discovery of the root manifest; this precedes Loom Core/UI execution. A local source path is not an installable module URL or an HTTP Git repository URL. Install the complete repository into the active host's user extension directory (configured dataRoot + user + extensions) or global third-party directory; preserve the root manifest.
+- A Windows directory junction is supported by the verified ST 1.19.1 discovery/static routes. Follow the actual launcher's working directory and dataRoot; do not infer the server root from the folder containing its launcher. Same-name user installs take precedence over global installs. A junction also makes host Git update/branch operations act on the linked source repository.
+- After install, use the host's native discovery endpoint and manifest/UI/Core/Host HTTP responses, then check `LoomUI.isReady()` and both launchers. Wait for the host initialization overlay to naturally finish before coordinate interaction; Loom can become ready before the rest of ST.
+- 2026-12-11 local installation: ST 1.19.1 at 127.0.0.1:8100, `D:\APP\SillyTavern-1.19.1\data\default-user\extensions\Loom` → `E:\DSH\Loom`; runtime/API were 0.44.0 when that deployment repair was verified; current version is listed below. This is deployment state, not a path hard-coded into the runtime. See [CHG-20261211-056](history/recent/CHG-20261211-056.md) and [installation instructions](../../README.md).
+
 ## Public Runtime API (`globalThis.Loom`)
 
-Defined in `Loom Core/index.js` with generic execution in `Loom Core/capabilities.js` (runtime version 0.44.0).
+Defined in `Loom Core/index.js` with generic execution in `Loom Core/capabilities.js` (runtime version 0.45.0).
 
 - `registerExtension({ id, name, version?, description?, author?, declaredId?, content?, contentHash? })`: register an extension identity. `id` is the runtime-unique instance id; `author` + `declaredId` form the stable declared identity (`declaredId` defaults to `id`, `author` defaults to none). `content` is fingerprinted into `contentHash` unless a matching `contentHash` is supplied.
 - `registerCapability(extensionId, { id, name, description?, input?, output?, permissions?, servicePermissions?, contractVersion?, effects?, hostCompatibility?, errors?, compatibility?, execute })`: register a public capability for a registered extension. `execute(input, context)` must be a function. Schemas use the subset below; public input/output must be JSON data even without schemas. Permission declarations never grant access. Metadata and compatibility rules are described below.
@@ -229,7 +236,8 @@ CSS is parsed and normalized with CSSOM, then scoped per instance with native `@
 
 Views can also be mounted **inside SillyTavern's own panels** instead of floating:
 
-- `LoomUI.slots` → `{ settings: '#extensions_settings', settings2: '#extensions_settings2', menu: '#extensionsMenu', leftNav: '#left-nav-panel' }`.
+- `LoomUI.slots` → `{ settings: '#extensions_settings', settings2: '#extensions_settings2', menu: '#extensionsMenu', leftNav: '#left-nav-panel', panel: '#loom_panel .loom_panel_content' }`. The generic panel slot allows an ordinary extension to add its own section without putting business markup into Loom UI.
+- Cleanup also drops its owner-bound marker, so a later registration with the same id binds a fresh cleanup and leaves no old panel mounts.
 - `mountToSlot(extensionId, slot, viewOptions)` appends a view into that container inside a `.loom-slot` wrapper and returns the view, or `null` when the container is not in the DOM yet (call again later).
 - `unmountFromSlot`, `listSlotMounts` complete the lifecycle; every mount is registered as an extension cleanup, so unloading an extension never leaves UI inside a host panel.
 - The slot list is an allowlist: an unknown slot throws with the known names, so an extension cannot target arbitrary host elements.
@@ -330,6 +338,17 @@ The adapter forwards an allowlist of SillyTavern events as Loom events, with pay
 | `host:generation:ended` | `GENERATION_ENDED` |
 
 Only event keys present in the host's `eventTypes` are attached. The bridge detaches when the `loom-host` extension is unregistered.
+
+## Local package importer (0.45.0)
+
+The ordinary bundled `extensions/local-importer/` provider owns ZIP/directory inputs, preview, package storage, relocation and local runtime management. Core changes only its version metadata; Host business capabilities and the old URL/script settings schema stay unchanged. Usage and author rules: [local import guide](../guides/local-extension-import.md); decision: [ADR-20261211-003](decisions/ADR-20261211-003.md).
+
+- `archive.js`: `readZip(input: Blob|Uint8Array)` and `readDirectory(FileList)` asynchronously return `[{ path, data: Uint8Array }]`; `normalizePackage(files)` returns `{ manifest, files, byteLength }`. UTF-8/NFC paths, unique root/wrapper manifest, store/deflate, CRC and all declared limits are checked before execution. Limits: 512 items, 5 MiB/file, 20 MiB compressed archive and 20 MiB expanded total. No encrypted/ZIP64/multidisk/links/traversal/duplicate canonical names or node_modules.
+- `modules.js`: `analyzePackage(pkg, options?)` parses reachable ESM with vendored Acorn 8.16.0 (MIT); no import/eval during preview. Static/re-export/literal dynamic imports, cycles, `@loom/core` and literal new URL resource expressions are relocated using a unique native import map and blob URLs. Unsupported computed addresses/bare dependencies/import.meta forms reject. `fingerprintPackage(pkg)` is SHA-256 over path/byte lengths and every normalized file byte, sorted by locale-independent UTF-16 comparison; not a signature or author authentication. `materializePackage(pkg, options?)` returns `{ entry, namespace, release }`; release reclaims allocated object URLs/script nodes, not arbitrary executed JavaScript or the browser module cache.
+- `storage.js`: `openPackageStore({ scope, indexedDB? })` returns async `list/get/put/remove` and synchronous `close`. Database `loom-local-importer-v1:${scope}`, version 1, store `packages`, keyPath `id`; scope is `JSON.stringify([handle, String(created)])` from actual GET `/api/users/me`, with no shared fallback. Each record is `{ schemaVersion: 1, id, manifest, files, byteLength, contentHash, enabled, installedAt, updatedAt }`, files contain Uint8Array, timestamps are integer epoch milliseconds. Missing get returns undefined; writes resolve only at transaction complete. Closed/version-changed stores reject new work while already-started transactions may complete. Package bytes are browser/origin/account-local, not Host entity-file persistence.
+- `manager.js`: `createPackageManager({ core, store, rescan?, onChange?, materialize?, analyze?, fingerprint? })` exposes ready/restoring/warning/list/preview/install/setEnabled/reload/remove/close for this provider's session. Operations serialize; preview and commit revalidate bytes and ownership. Enabled saved packages load before ordered start. Missing dependencies keep a visible retryable record; installing a local provider retries candidates, while an external URL provider requires the local consumer's reload. Updates preserve state/grants and restore the prior bytes/runtime on ordinary import/activation/storage failure; restore failures are explicit. Foreign/reserved IDs and changed authors reject.
+- `index.js`: synchronous lifecycle hooks own a cancellable async session, wait for UI readiness/panel, resolve the real account, then hold an exclusive Web Lock `loom-local-importer:${scope}`. A second tab reports busy; it does not mutate a stale package snapshot. Stop releases owned runtime generations while preserving package bytes/data. Unique attempt entry identity guards late import/factory cleanup; import itself is not abortable. Close waits only started writes, never an unfinished module factory, and cannot undo a write already submitted. No new persistence writes/rollback start after close.
+- Local records never enter `loom-ui`'s URL install list; native local management controls own their source. Original rescan still respects disabled records and can retry all allowed nonactive URL/bundled failures, not solely missing dependencies. No new Core/Host events or permission names. Local UI uses existing lifecycle APIs and normal permission consent; all package code shares the page trust boundary.
 
 ## Loom UI API (`globalThis.LoomUI`)
 

@@ -13,7 +13,7 @@
  *   registered as an extension cleanup, so unloading an extension never leaves
  *   orphaned UI inside SillyTavern's own panels.
  * - A missing container is a normal condition (the panel may not be rendered on
- *   every screen), so mounting retries lazily instead of throwing.
+ *   every screen), so mounting returns null; callers can retry after it appears.
  */
 import { addCleanup } from '../Loom%20Core/index.js';
 import { createView, destroyAllViews } from './views.js';
@@ -23,6 +23,7 @@ export const SLOTS = Object.freeze({
     settings2: '#extensions_settings2',
     menu: '#extensionsMenu',
     leftNav: '#left-nav-panel',
+    panel: '#loom_panel .loom_panel_content',
 });
 
 const mounted = new Map();
@@ -53,6 +54,7 @@ function bindCleanup(extensionId) {
             record.wrapper?.remove?.();
             mounted.delete(key);
         }
+        mounted.delete(`__bound::${extensionId}`);
     });
 }
 

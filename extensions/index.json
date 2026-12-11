@@ -30,6 +30,20 @@
       "contentHash": "fnv1a64:3d672977ff5c3cf3"
     },
     {
+      "id": "local-importer",
+      "name": "本地扩展导入",
+      "version": "0.1.0",
+      "author": "loom",
+      "description": "从系统文件管理器选择 ZIP 或文件夹，预览并安装 Loom 扩展；包保存在当前浏览器和酒馆账户中。",
+      "manifest": "extensions/local-importer/manifest.json",
+      "entry": "extensions/local-importer/index.js",
+      "dependencies": [
+        "loom-ui"
+      ],
+      "permissions": [],
+      "contentHash": "fnv1a64:f779aaa8ce58068f"
+    },
+    {
       "id": "world-book-manager",
       "name": "世界书管理器",
       "version": "0.1.0",

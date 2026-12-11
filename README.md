@@ -2,11 +2,22 @@
 
 Loom 是给 SillyTavern 用的扩展框架：它提供扩展注册、权限与同意提示、事件、状态持久化和声明式 UI，让第三方功能以"能力 + 界面"的方式接入，而不是各自直接操作酒馆内部。
 
+## 在 SillyTavern 中安装 Loom
+
+Loom 根目录的 [manifest.json](manifest.json) 是 **ST 扩展清单**。把本地项目路径粘贴到 ST“安装扩展”的 URL 输入框不会安装它；该入口接受 HTTP/HTTPS Git 仓库 URL。本地源码应复制或联接到**实际运行的 ST** 所使用的用户扩展目录，保持清单直接位于扩展文件夹根部，再刷新页面。
+
+- 用户安装：`dataRoot/<用户>/extensions/Loom/`；全局安装：`<ST根>/public/scripts/extensions/third-party/Loom/`。同名用户扩展会覆盖全局副本，避免重复安装框架。
+- 先核对启动脚本进入的目录、运行页版本和配置的 dataRoot；启动器所在目录可能只是在转发启动另一套 ST。只有复制源码目录不等于安装到了当前服务。
+- 本机 2026-12-11 已修复：当前 [ST 页面](http://127.0.0.1:8100/) 是 ST 1.19.1，实际用户安装目录是 [Loom 联接](<D:/APP/SillyTavern-1.19.1/data/default-user/extensions/Loom>)，目标为 [本地源码](<E:/DSH/Loom>)。旧 ST 中的 Loom-main 是独立副本，不会被当前服务发现；本轮没有覆盖它。
+- 联接以源码为唯一部署来源；源目录需保留。ST 的更新/分支操作也会作用于源仓库，日常开发应直接管理该仓库，不重复安装第二份 Loom。其它设备请使用各自实际服务器的目录。
+
+刷新 ST 后，在魔杖菜单点 **Loom**，或在扩展设置中展开 **Loom** 再点“打开 Loom 面板”。若不显示，检查 [本机发现接口](http://127.0.0.1:8100/api/extensions/discover) 是否包含 third-party/Loom，再检查当前 ST 上的清单资源是否 HTTP 200；本机清单地址为 [manifest](http://127.0.0.1:8100/scripts/extensions/third-party/Loom/manifest.json)。浏览器控制台的 `LoomUI.isReady()` 为 true 且 `Loom.getRuntimeInfo().version` 为 0.45.0，表示当前框架已加载。安装修复时的历史检查见 [本机安装修复记录](docs/engineering-governance/history/recent/CHG-20261211-056.md)。
+
 ## 现在能做什么
 
 - 普通扩展独立注册、发现、自调用和组合能力；显式契约版本、调用链授权与停用取消无需 Core 业务白名单。可运行的 [A/B/C 样例](examples/capability-ecosystem/README.md) 覆盖缺失、停用和不兼容更新降级。
 - 以声明的能力读写宿主数据：世界书（浏览/编辑/整本导入导出改名）、角色卡字段、聊天消息（追加/编辑/删除）、扩展自有设置与持久状态。
-- 扩展按包安装：`extensions/<id>/` 放入目录 → `npm run extensions:index` → 刷新酒馆页面即被装载；也可在面板粘贴模块地址手动安装（跨刷新保留）。面板支持启用/停用、重新加载与移除。
+- 扩展按包安装：直接在 Loom 面板的“本地扩展导入”中选择 ZIP 或文件夹，预览后安装，刷新自动恢复；支持更新回退、停用、重载和移除。包保存在当前浏览器/地址/酒馆账户，使用说明见 [本地导入指南](docs/guides/local-extension-import.md)。仓库内开发仍可放入 `extensions/<id>/` 后运行 `npm run extensions:index`，原模块 URL 安装入口也保留。
 - 小功能用**脚本**：面板里粘贴一个 ES 模块即可运行，不需要目录与清单；脚本有独立身份，刷新后自动恢复。
 - 用 `LoomUI` 的 17 个组件搭界面：声明式视图树、键控重排保焦点、受控弹层与标签页。
 - 权限先请求后使用：能力声明所需权限，用户在同意提示或面板中授权，授权持久化。
@@ -19,7 +30,7 @@ Loom 是给 SillyTavern 用的扩展框架：它提供扩展注册、权限与�
 Loom Core/      运行时：注册表、能力执行、权限、事件、状态、扩展装载
 Loom Host/      SillyTavern 适配器：把酒馆数据暴露成能力
 Loom UI/        面板与通用界面系统（组件、视图引擎、安装器）
-extensions/     扩展包（hello-loom 最小示例、world-book-manager 世界书管理器）
+extensions/     扩展包（本地导入、hello-loom、世界书管理器、角色面板）
 examples/       独立能力提供者、调用者与组合样例
 scripts/        扩展索引生成（npm run extensions:index）
 tests/browser/  真实浏览器端到端验证
@@ -55,4 +66,6 @@ npm run verify:browser
 
 ### 本机浏览器验收前提
 
-独立 dataRoot 的用户需要先完成 SillyTavern 的首次使用引导。宿主仍会发现安装目录内的全局第三方插件；如有插件阻塞初始化，可在该验收用户中停用无关插件后复验。当前 0.44.0 在 ST 1.18.0 隔离用户中通过 302/302 项浏览器检查，完整 Node 450/450；原安装依赖修复、原用户上线、真实模型生成和真手机不在本轮验收范围。非空组合 CSS 需要支持原生 @scope 的浏览器；HTML/DOM 自定义仍使用 registerComponent，声明 JSON 不执行脚本。详见 [0.44 变更与证据](docs/engineering-governance/history/recent/CHG-20261210-054.md)。生成前请求管线、幂等提交和实体文件存储仍待独立宿主实证。此前 0.43 的 402/402、270/270 保留为历史结果，见 [历史登记](docs/engineering-governance/history/recent/CHG-20261209-053.md)。
+独立 dataRoot 的用户需要先完成 SillyTavern 的首次使用引导。宿主仍会发现安装目录内的全局第三方插件；如有插件阻塞初始化，可在该验收用户中停用无关插件后复验。当前 0.45.0 完整 Node **543/543**、ST 1.19.1 隔离 Chrome **333/333**，含 31 项本地导入检查：ZIP 与实际目录文件输入、真实 IndexedDB、刷新恢复、成功更新/失败回退及停用/移除清理。包库只保存在当前浏览器/地址/账户，不等于宿主实体文件；其它浏览器、实体系统选择窗口和真手机仍待验证。见 [0.45 变更及证据](docs/engineering-governance/history/recent/CHG-20261211-057.md)。
+
+历史 0.44.0 在 ST 1.18.0 隔离用户中通过 302/302 项浏览器检查，完整 Node 450/450；该轮原安装依赖修复、原用户上线、真实模型生成和真手机不在验收范围。非空组合 CSS 需要支持原生 @scope 的浏览器；HTML/DOM 自定义仍使用 registerComponent，声明 JSON 不执行脚本。详见 [0.44 变更与证据](docs/engineering-governance/history/recent/CHG-20261210-054.md)。生成前请求管线、幂等提交和实体文件存储仍待独立宿主实证。此前 0.43 的 402/402、270/270 保留为历史结果，见 [历史登记](docs/engineering-governance/history/recent/CHG-20261209-053.md)。

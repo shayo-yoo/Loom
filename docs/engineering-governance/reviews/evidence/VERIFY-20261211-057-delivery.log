@@ -1,0 +1,8 @@
+PASS documentation: 11 files, 119 local links, 0 broken
+PASS primary change IDs: 57 unique, filenames agree
+PASS version parity: runtime/package/ST manifest 0.45.0
+PASS bundled index: 4 entries and all hashes current
+PASS retained evidence: Node 543/543, browser 333/333, local importer 31, native directory selection
+INFO governance script: exit 1, 50 errors / 312 warnings recorded; not claimed as passing
+INFO isolated 5817 service stopped; original 8100 PID17176 confirmed separately
+PASS git diff --check: exit 0

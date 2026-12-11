@@ -68,6 +68,23 @@ test('unmounting removes the wrapper, and an unknown slot is rejected', () => {
     assert.equal(document.querySelectorAll('.loom-slot').length, 0);
 });
 
+test('panel slot supports same-owner reloads without retaining cleanup markers', () => {
+    const panel = document.createElement('div');
+    panel.id = 'loom_panel';
+    const content = document.createElement('div');
+    content.className = 'loom_panel_content';
+    panel.append(content); document.body.append(panel);
+    for (let index = 0; index < 2; index++) {
+        mountToSlot(owner, 'panel', { root: { component: 'text', props: { text: `pass ${index}` } } });
+        assert.equal(content.querySelectorAll('.loom-slot').length, 1);
+        unregisterExtension(owner);
+        assert.equal(content.querySelectorAll('.loom-slot').length, 0);
+        assert.deepEqual(listSlotMounts(owner), []);
+        registerExtension({ id: owner, name: 'Slot Test Owner' });
+        for (const component of BUILTIN_COMPONENTS) registerComponent(owner, component);
+    }
+});
+
 test('unregistering the extension removes its slot mounts', () => {
     const settings = addContainer(SLOTS.settings);
     mountToSlot(owner, 'settings', { root: { component: 'text', props: { text: 'orphan check' } } });

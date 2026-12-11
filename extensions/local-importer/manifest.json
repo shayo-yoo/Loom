@@ -1,0 +1,10 @@
+{
+    "id": "local-importer",
+    "name": "本地扩展导入",
+    "version": "0.1.0",
+    "author": "loom",
+    "description": "从系统文件管理器选择 ZIP 或文件夹，预览并安装 Loom 扩展；包保存在当前浏览器和酒馆账户中。",
+    "entry": "index.js",
+    "dependencies": ["loom-ui"],
+    "permissions": []
+}

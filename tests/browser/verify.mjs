@@ -31,6 +31,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { loadBrowserPaths, createBrowserDataAccess } from './config.mjs';
 import { probeCompositions } from './compositions.mjs';
 import { probeCapabilityEcosystem } from './capability-ecosystem.mjs';
+import { probeLocalImporter } from './local-importer.mjs';
 
 const RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12);
 const fixtureName = label => '__loom_verify_' + RUN_ID + '_' + label + '__';
@@ -2973,6 +2974,7 @@ async function main() {
         await runProbe('rename card links', probeRenameCardLinks, cdp);
         await runProbe('extension install', probeExtensionInstall, cdp);
         await runProbe('capability ecosystem', page => probeCapabilityEcosystem(page, assertThat, RUN_ID), cdp);
+        await runProbe('local importer', page => probeLocalImporter(page, assertThat, RUN_ID), cdp);
         await runProbe('world-book manager', probeWorldBookManager, cdp);
         await runProbe('character write', probeCharacterWrite, cdp);
         await runProbe('card lifecycle', probeCardLifecycle, cdp);
