@@ -1,9 +1,10 @@
 /** JSON resources and the deliberately small declarative composite language. */
 import { getComponent, resolveProps } from './components.js';
+import { copyNodeStyles } from './node-styles.js';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const PROP_TYPES = new Set(['array', 'boolean', 'number', 'object', 'string']);
-const NODE_KEYS = new Set(['component', 'key', 'props', 'bind', 'on', 'children']);
+const NODE_KEYS = new Set(['component', 'key', 'props', 'bind', 'on', 'children', 'className', 'style']);
 
 export function assertRecord(value, path) {
     if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -91,6 +92,7 @@ export function validateStructure(structure, ownProps, ownEvents, hooks, ownId) 
     const visit = (node, path) => {
         assertRecord(node, path);
         assertKeys(node, NODE_KEYS, path);
+        copyNodeStyles(node);
         if (typeof node.component !== 'string' || !node.component) throw new TypeError(path + ' requires a component id.');
         if (node.component === ownId) throw new TypeError('Circular composite reference: ' + ownId + ' -> ' + ownId);
         const component = getComponent(node.component);
@@ -166,6 +168,7 @@ export function compileStructure(structure, props, context, hooks, previous) {
     const resolved = resolveProps(component, supplied);
     const node = { component: structure.component, props: {}, children: [], on: {} };
     if (structure.key !== undefined) node.key = structure.key;
+    copyNodeStyles(structure, node);
     const old = previous?.component === structure.component && previous?.key === structure.key ? previous : null;
     for (const [name, value] of Object.entries(resolved)) {
         node.props[name] = copyInstanceValue(value, old?.props[name]);

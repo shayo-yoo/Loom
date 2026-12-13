@@ -13,6 +13,7 @@
 
 import { addCleanup, listExtensions } from '../Loom%20Core/index.js';
 import { getComponent, resolveProps } from './components.js';
+import { copyNodeStyles, applyNodeStyles, releaseNodeStyles, captureNodeStyles, restoreNodeStyles } from './node-styles.js';
 import {
     appendNodeChild,
     describeNode,
@@ -134,6 +135,7 @@ function mountNode(node, context, parent) {
             mountRan: false, disposed: false,
             parent: parent ?? null, index: parent ? -1 : 0,
         };
+        entry.nodeStyles = applyNodeStyles(element, node);
         if (definition.container) {
             for (const [index, childNode] of node.children.entries()) {
                 const childEntry = mountNode(childNode, context, entry);
@@ -255,7 +257,8 @@ function sameNode(left, right) {
     const a = normalizeNode(left);
     const b = normalizeNode(right);
     if (a.component !== b.component || !shallowEqual(a.props, b.props)) return false;
-    if (a.key !== b.key) return false;
+    if (a.key !== b.key || a.className !== b.className
+        || !shallowEqual(a.style ?? {}, b.style ?? {})) return false;
     const aEvents = Object.keys(a.on);
     const bEvents = Object.keys(b.on);
     if (aEvents.length !== bEvents.length || !aEvents.every(name => Object.is(a.on[name], b.on[name]))) return false;
@@ -331,8 +334,14 @@ function prepareEntry(entry, node, context, transaction) {
 
 function applyUpdates(plan, transaction) {
     if (plan.fresh || plan.stale) return;
+    const entry = plan.entry;
+    const stylesChanged = entry.node.className !== plan.node.className
+        || !shallowEqual(entry.node.style ?? {}, plan.node.style ?? {});
+    if (plan.update || stylesChanged) {
+        transaction.styled.push({ entry, snapshot: captureNodeStyles(entry.element, entry.nodeStyles, plan.node) });
+        releaseNodeStyles(entry.element, entry.nodeStyles);
+    }
     if (plan.update) {
-        const entry = plan.entry;
         // Include the throwing update: it may already have changed DOM or
         // registered resources. Metadata and handlers stay old until commit.
         transaction.applied.push({
@@ -342,6 +351,7 @@ function applyUpdates(plan, transaction) {
         });
         entry.definition.update(entry.element, plan.props, entry.context);
     }
+    if (plan.update || stylesChanged) entry.nodeStyles = applyNodeStyles(entry.element, plan.node);
     plan.children.forEach(child => applyUpdates(child, transaction));
 }
 
@@ -415,7 +425,7 @@ function restoreDom(snapshots) {
         }
         if (values) {
             for (const [key, value] of Object.entries(values)) {
-                if (key !== 'selectionStart' && key !== 'selectionEnd') node[key] = value;
+                if (key !== 'selectionStart' && key !== 'selectionEnd' && node[key] !== value) node[key] = value;
             }
             if (typeof values.selectionStart === 'number' && typeof node.setSelectionRange === 'function') {
                 node.setSelectionRange(values.selectionStart, values.selectionEnd);
@@ -489,6 +499,9 @@ function rollbackTransaction(transaction) {
     if (!record.destroyed) {
         try {
             restoreDom(transaction.snapshots);
+            for (const { entry, snapshot } of [...transaction.styled].reverse()) {
+                entry.nodeStyles = restoreNodeStyles(entry.element, snapshot);
+            }
             restoreRenderState(record, transaction.state);
         } catch (error) {
             failures.push(error);
@@ -554,7 +567,7 @@ function reconcileView(record, tree, { forceUpdate = null, replaceRoot = false }
     if (record.updating) throw new Error('View update already in progress: ' + record.id);
     record.updating = true;
     const parentTransaction = activeTransaction;
-    const transaction = { record, created: [], retired: [], invalidated: [], applied: [], nested: [], forceUpdate, committed: false };
+    const transaction = { record, created: [], retired: [], invalidated: [], applied: [], styled: [], nested: [], forceUpdate, committed: false };
     try {
         transaction.state = captureRenderState(record);
         transaction.snapshots = captureDom(record);
@@ -595,7 +608,7 @@ function reconcileView(record, tree, { forceUpdate = null, replaceRoot = false }
 
 /** Clone structure without serializing away handlers or prop values. */
 function copyTree(node) {
-    return { ...node, props: { ...node.props }, children: node.children.map(copyTree) };
+    return copyNodeStyles(node, { ...node, props: { ...node.props }, children: node.children.map(copyTree) });
 }
 
 /* ------------------------------------------------------------------------- */

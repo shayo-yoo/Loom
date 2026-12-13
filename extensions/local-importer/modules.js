@@ -26,11 +26,25 @@ export function resolvePackagePath(from, specifier) {
     return parts.join('/').normalize('NFC');
 }
 
+// URL() accepts paths without a leading ./ as well as module-relative parents.
+// Keep the same path checks for preview literals and runtime-selected resources.
+function resolveResourcePath(from, specifier) {
+    if (/^(?:[a-z][a-z0-9+.-]*:|[\/\\])/i.test(specifier)) fail(`包内资源必须使用相对文件路径：${specifier}`);
+    return resolvePackagePath(from, /^\.\.?\//.test(specifier) ? specifier : `./${specifier}`);
+}
+
+function resourceLiteral(node) {
+    if (literal(node)) return node.value;
+    if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked;
+    return undefined;
+}
+
 /** Parse without executing. The AST prevents edits inside comments/strings/regexes. */
 export function analyzePackage(pkg, { hostBase = globalThis.location?.href ?? 'http://localhost/', coreUrl = new URL('../../Loom%20Core/index.js', import.meta.url).href } = {}) {
     const files = new Map(pkg.files.map(file => [file.path, file.data]));
     const modules = new Map();
     const externalImports = new Set();
+    const notes = new Set();
     function visit(path) {
         if (modules.has(path)) return;
         if (!files.has(path)) fail(`包内文件不存在：${path}`);
@@ -39,7 +53,9 @@ export function analyzePackage(pkg, { hostBase = globalThis.location?.href ?? 'h
         try { source = decoder.decode(files.get(path)); ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true }); }
         catch (error) { fail(`无法解析模块 ${path}：${error.message}`); }
         const links = [];
-        modules.set(path, { path, source, links }); // before recursion: ESM cycles are legal
+        const identifiers = new Set();
+        const module = { path, source, links, identifiers: [] };
+        modules.set(path, module); // before recursion: ESM cycles are legal
         function moduleReference(node) {
             const specifier = node.value;
             if (/^\.\.?\//.test(specifier)) {
@@ -59,19 +75,32 @@ export function analyzePackage(pkg, { hostBase = globalThis.location?.href ?? 'h
         }
         function walk(node) {
             if (!node || typeof node !== 'object') return;
+            if (node.type === 'Identifier') identifiers.add(node.name);
             if (node.type === 'ImportDeclaration' || node.type === 'ExportAllDeclaration' || (node.type === 'ExportNamedDeclaration' && node.source)) {
                 moduleReference(node.source);
             } else if (node.type === 'ImportExpression') {
                 if (!literal(node.source)) fail(`不支持计算式 import()（${path}）；请使用字符串字面量或预先打包。`);
                 moduleReference(node.source);
             } else if (node.type === 'NewExpression' && node.callee?.type === 'Identifier' && node.callee.name === 'URL' && isMetaUrl(node.arguments[1])) {
-                if (node.arguments.length !== 2 || !literal(node.arguments[0])) fail(`资源 URL 必须使用 new URL('相对文件', import.meta.url)（${path}）。`);
-                const target = resolvePackagePath(path, node.arguments[0].value);
-                if (!files.has(target)) fail(`资源不存在：${target}`);
-                links.push({ start: node.start, end: node.end, path: target, kind: 'asset' });
+                if (node.arguments.length !== 2 || node.arguments.some(argument => argument.type === 'SpreadElement')) {
+                    fail(`资源 URL 需要路径与 import.meta.url 两个参数（${path}）。`);
+                }
+                const specifier = resourceLiteral(node.arguments[0]);
+                if (specifier !== undefined) {
+                    const target = resolveResourcePath(path, specifier);
+                    if (!files.has(target)) fail(`资源不存在：${target}`);
+                    links.push({ start: node.start, end: node.end, path: target, kind: 'asset' });
+                } else {
+                    // Replace only callee/base: preserve parentheses, comments and all
+                    // nested expressions in the path, including their own ESM edits.
+                    links.push({ start: node.callee.start, end: node.callee.end, kind: 'asset-constructor' });
+                    links.push({ start: node.arguments[1].start, end: node.arguments[1].end, path, kind: 'asset-base' });
+                    notes.add(`运行时资源路径（${path}）：实际文件在运行时检查，预览不会执行路径表达式。`);
+                    walk(node.arguments[0]);
+                }
                 return; // consumes import.meta; do not emit overlapping replacements
             } else if (isMeta(node)) {
-                fail(`仅支持 new URL('相对文件', import.meta.url) 形式的 import.meta（${path}）。`);
+                fail(`import.meta.url 需直接作为 new URL(资源路径, import.meta.url) 的第二参数（${path}）。`);
             }
             for (const [key, value] of Object.entries(node)) {
                 if (key === 'start' || key === 'end') continue;
@@ -80,9 +109,10 @@ export function analyzePackage(pkg, { hostBase = globalThis.location?.href ?? 'h
             }
         }
         walk(ast);
+        module.identifiers = [...identifiers];
     }
     visit(pkg.manifest.entry);
-    return { modules: [...modules.values()], externalImports: [...externalImports].sort() };
+    return { modules: [...modules.values()], externalImports: [...externalImports].sort(), notes: [...notes] };
 }
 
 /** Real file bytes + paths, independent of ZIP compression and directory wrapper. */
@@ -132,12 +162,37 @@ export function materializePackage(pkg, { plan = analyzePackage(pkg), namespace 
         // Assets retain their original bytes; JS modules get separate rewritten blobs.
         for (const file of pkg.files) resources.set(file.path, make(file.data, file.path));
         const imports = Object.fromEntries([...resources].map(([path, url]) => [virtual(path), url]));
+        let resourceName = '__loomLocalResourceURL';
+        while (plan.modules.some(module => module.identifiers?.includes(resourceName) || module.source.includes(resourceName))) resourceName += '_';
+        let resourceModule = null;
+        if (plan.modules.some(module => module.links.some(link => link.kind === 'asset-constructor'))) {
+            // One shared resolver owns the table, rather than embedding every file
+            // URL at each call site. It is reclaimed with the rest of this attempt.
+            const resolver = `const resources = new Map(${JSON.stringify([...resources])});\n`
+                + `${fail.toString()}\n${resolvePackagePath.toString()}\n${resolveResourcePath.toString()}\n`
+                + `export default function ResourceURL(value, from) {
+    if (typeof value === 'symbol') throw new TypeError('Resource URL cannot be a Symbol.');
+    const path = resolveResourcePath(from, String(value));
+    if (!resources.has(path)) fail('资源不存在：' + path + '（' + from + '）');
+    return new URL(resources.get(path));
+}
+`;
+            resourceModule = make(resolver, 'resource-resolver.js');
+        }
         for (const module of plan.modules) {
             let source = module.source;
             for (const link of [...module.links].sort((a, b) => b.start - a.start)) {
                 const value = link.kind === 'asset' ? `(new URL(${JSON.stringify(resources.get(link.path))}))`
-                    : JSON.stringify(link.url ?? virtual(link.path));
+                    : link.kind === 'asset-constructor' ? resourceName
+                        : link.kind === 'asset-base' ? JSON.stringify(link.path)
+                            : JSON.stringify(link.url ?? virtual(link.path));
                 source = source.slice(0, link.start) + value + source.slice(link.end);
+            }
+            if (module.links.some(link => link.kind === 'asset-constructor')) {
+                const statement = `import ${resourceName} from ${JSON.stringify(resourceModule)};\n`;
+                const at = source.startsWith('#!')
+                    ? /^#![^\r\n\u2028\u2029]*(?:\r\n|[\r\n\u2028\u2029]|$)/u.exec(source)[0].length : 0;
+                source = source.slice(0, at) + statement + source.slice(at);
             }
             source += `\n//# sourceURL=${virtual(module.path)}\n`;
             imports[virtual(module.path)] = make(source, module.path);

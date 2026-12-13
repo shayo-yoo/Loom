@@ -1,0 +1,22 @@
+{
+  "id": "TASK-20261213T141246373818Z-68c69eee",
+  "title": "完善UI样式与HTML模板组件",
+  "goal": "用户明确选择开始开发。沿既有可复用组件体系统一样式入口和作用域CSS、增加受管理HTML模板；验收旧API兼容、多实例隔离、增量更新焦点保留、清理与失败回滚、类型示例和真实浏览器验证；保留0.46.1/0.47.0未提交改动，不提交推送。",
+  "tags": [
+    "UI",
+    "API",
+    "styling"
+  ],
+  "paths": [
+    "Loom UI"
+  ],
+  "status": "done",
+  "created": "2026-12-13T14:12:46.375464+00:00",
+  "updated": "2026-12-13T15:43:40.747191+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "4bae4cc0c6e64aadcbf7fc38a1dd1227c3f72e20fbcbbcef677d7ec03bad8d0b",
+  "summary_sha256": null
+}

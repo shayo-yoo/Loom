@@ -1,0 +1,24 @@
+{
+  "id": "TASK-20261213T115422055924Z-cc311fa2",
+  "title": "降低 Loom UI 作者开发门槛",
+  "goal": "绑定身份的 UI 入口、实例状态与增量渲染、可取消挂载与异步操作；三个实际示例和类型提示；旧 API 兼容并通过 Node 与隔离浏览器验证",
+  "tags": [
+    "ui",
+    "authoring",
+    "api"
+  ],
+  "paths": [
+    "Loom UI",
+    "examples/ui-authoring",
+    "docs/guides"
+  ],
+  "status": "done",
+  "created": "2026-12-13T11:54:22.057547+00:00",
+  "updated": "2026-12-13T13:24:56.301412+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "575c1cc321340f53d3314b348fadac718f77379ad396f3f9f36a5402b053359c",
+  "summary_sha256": null
+}

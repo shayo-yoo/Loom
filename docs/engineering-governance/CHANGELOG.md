@@ -1,5 +1,17 @@
 # Change Log
 
+## CHG-20261213-063 — 0.48.0 UI样式与HTML模板
+
+新增节点className/style、应用作用域CSS与可注册HTML模板，沿用既有组件复用和生命周期；补齐嵌套children、受控绑定、输入法草稿保护、事务回滚和生命周期清理。Node 670/670、隔离ST1.19.1 Chrome 425/425、TypeScript 6.0.3 strict检查均通过；真实OS输入法、Android原生窗口和非Chromium未验收。[指南](../guides/ui-styling.md) · [变更](history/recent/CHG-20261213-063.md) · [设计](decisions/ADR-20261213-006.md)。
+
+## CHG-20261213-062 — 0.47.0 UI 作者体验入口
+
+新增 LoomUI.forExtension scope、实例 mount/state/actions、节点辅助器与本地 paginate；以扩展代次管理 app/component 生命周期，保留 createView、mountToSlot 和全局组件注册旧 API。UI state 是有限 JSON 且不自动持久化；动作取消为合作式，无法撤回任意同步代码或已提交副作用。示例与作者指南已补；最终Node662/662、隔离ST1.19.1 Chrome408/408及TypeScript6.0.3 strict检查通过；真实OS输入法/安卓及非Chromium未验收。[指南](../guides/ui-authoring.md) · [完整变更](history/recent/CHG-20261213-062.md) · [ADR-20261213-005](decisions/ADR-20261213-005.md)。
+
+## CHG-20261212-061 — 0.46.1 本地包资源与手机导入兼容修复
+
+支持变量/模板/拼接的包内资源 URL，补齐根目录多文件会话、目录路径缺失引导及真实运行状态提示。Node 606/606、隔离 ST1.19.1 Chrome 385/385（本地导入53项）通过；真安卓窗口与用户原ZIP未验收。[完整记录](history/recent/CHG-20261212-061.md) · [使用指南](../guides/local-extension-import.md)。
+
 ## CHG-20261212-060 — 发布 0.46.0 分组权限管理
 
 按用户授权将已验收的权限管理、URL 更新停启修复、指南及完整证据提交并推送 GitHub；保留开发与失败记录，不纳入无关资料。[发布记录](history/recent/CHG-20261212-060.md)。

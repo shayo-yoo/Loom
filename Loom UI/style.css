@@ -637,10 +637,58 @@
     font: inherit;
 }
 
+.loom-input,
+.loom-select {
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.loom-field,
+.loom-field-content {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.loom-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.loom-field-label {
+    font-weight: 600;
+}
+
+.loom-field-label,
+.loom-field-hint,
+.loom-field-error,
+.loom-toggle > span {
+    overflow-wrap: anywhere;
+}
+
+.loom-field-hint,
+.loom-field-error {
+    margin: 0;
+    font-size: 0.9em;
+}
+
+.loom-field-content > .loom-input,
+.loom-field-content > .loom-textarea,
+.loom-field-content > .loom-select {
+    width: 100%;
+}
+
 .loom-textarea {
     font: inherit;
     width: 100%;
     min-height: 80px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     resize: vertical;
     padding: 6px 8px;
     border: 1px solid var(--SmartThemeBorderColor, #777);
@@ -666,6 +714,14 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    cursor: pointer;
+}
+
+.loom-toggle > input {
+    flex-shrink: 0;
 }
 
 .loom-divider {

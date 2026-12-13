@@ -40,6 +40,44 @@ function updateButton(element, props) {
     element.disabled = props.disabled;
 }
 
+const textInputState = new WeakMap();
+
+function bindTextInput(element, props, context) {
+    const state = { value: props.value, composing: false, compositionValue: undefined };
+    textInputState.set(element, state);
+    element.addEventListener('compositionstart', () => {
+        state.composing = true;
+        state.compositionValue = undefined;
+    });
+    element.addEventListener('compositionend', () => {
+        state.composing = false;
+        // Some browsers send the final native input before compositionend, some
+        // after it. Publish the committed text once in either ordering.
+        state.compositionValue = element.value;
+        context.emit('input', { value: element.value });
+    });
+    element.addEventListener('input', event => {
+        if (state.composing || event.isComposing) {
+            state.composing = true;
+            return;
+        }
+        const duplicate = state.compositionValue === element.value;
+        state.compositionValue = undefined;
+        if (!duplicate) context.emit('input', { value: element.value });
+    });
+    // Keep the existing native change contract, including blur on text fields.
+    element.addEventListener('change', () => context.emit('change', { value: element.value }));
+    context.onMount(() => associateFieldControl(element));
+}
+
+function updateTextInputValue(element, value) {
+    const state = textInputState.get(element);
+    // An unrelated prop update must not erase an unsubmitted edit. Never write
+    // into the live IME draft; compositionend reports its final value instead.
+    if (state.value !== value && !state.composing && element.value !== value) element.value = value;
+    state.value = value;
+}
+
 function createInput(props, context) {
     const element = document.createElement('input');
     element.className = 'loom-input text_pole';
@@ -47,13 +85,13 @@ function createInput(props, context) {
     element.value = props.value;
     element.placeholder = props.placeholder;
     element.disabled = props.disabled;
-    element.addEventListener('change', () => context.emit('change', { value: element.value }));
+    bindTextInput(element, props, context);
     return element;
 }
 
 function updateInput(element, props) {
-    if (element.value !== props.value) element.value = props.value;
-    element.type = props.type;
+    updateTextInputValue(element, props.value);
+    if (element.type !== props.type) element.type = props.type;
     element.placeholder = props.placeholder;
     element.disabled = props.disabled;
 }
@@ -70,16 +108,12 @@ function createTextarea(props, context) {
     element.placeholder = props.placeholder;
     element.rows = clampRows(props.rows);
     element.disabled = props.disabled;
-    // Long-form text is usually edited continuously, but `change` on a textarea
-    // fires on blur; emitting `change` keeps the contract identical to `input`.
-    element.addEventListener('change', () => context.emit('change', { value: element.value }));
+    bindTextInput(element, props, context);
     return element;
 }
 
 function updateTextarea(element, props) {
-    // Do not clobber what the user is typing: only write when the declared value
-    // actually differs from the field.
-    if (element.value !== props.value) element.value = props.value;
+    updateTextInputValue(element, props.value);
     element.placeholder = props.placeholder;
     element.rows = clampRows(props.rows);
     element.disabled = props.disabled;
@@ -91,6 +125,8 @@ function createToggle(props, context) {
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.checked = props.checked;
+    input.disabled = props.disabled;
+    context.onMount(() => associateFieldControl(input));
     input.addEventListener('change', () => context.emit('change', { checked: input.checked }));
     const span = document.createElement('span');
     span.textContent = props.label;
@@ -100,7 +136,10 @@ function createToggle(props, context) {
 
 function updateToggle(element, props) {
     const input = element.querySelector('input');
-    if (input) input.checked = props.checked;
+    if (input) {
+        input.checked = props.checked;
+        input.disabled = props.disabled;
+    }
     const span = element.querySelector('span');
     if (span) span.textContent = props.label;
 }
@@ -127,6 +166,8 @@ function createSelect(props, context) {
     element.className = 'loom-select text_pole';
     appendOptions(element, props.options);
     element.value = props.value;
+    element.disabled = props.disabled;
+    context.onMount(() => associateFieldControl(element));
     element.addEventListener('change', () => context.emit('change', { value: element.value }));
     return element;
 }
@@ -135,6 +176,78 @@ function updateSelect(element, props) {
     element.replaceChildren();
     appendOptions(element, props.options);
     element.value = props.value;
+    element.disabled = props.disabled;
+}
+
+const fieldState = new WeakMap();
+let fieldCounter = 0;
+
+function syncFieldControl(element) {
+    const state = fieldState.get(element);
+    if (!state) return;
+    const control = state.content.querySelector('input')
+        ?? state.content.querySelector('textarea') ?? state.content.querySelector('select');
+    if (!control) {
+        state.label.removeAttribute('for');
+        return;
+    }
+    if (!control.id) control.id = state.label.id + '-control';
+    state.label.setAttribute('for', control.id);
+    const descriptions = (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
+        .filter(id => id && id !== state.hint.id && id !== state.error.id);
+    if (state.hint.textContent) descriptions.push(state.hint.id);
+    if (state.error.textContent) descriptions.push(state.error.id);
+    if (descriptions.length) control.setAttribute('aria-describedby', descriptions.join(' '));
+    else control.removeAttribute('aria-describedby');
+    if (state.error.textContent) control.setAttribute('aria-invalid', 'true');
+    else control.removeAttribute('aria-invalid');
+}
+
+function associateFieldControl(control) {
+    const field = control.closest('.loom-field');
+    if (field) syncFieldControl(field);
+}
+
+function createField(props, context) {
+    const element = document.createElement('div');
+    element.className = 'loom-field';
+    const base = 'loom-field-' + (++fieldCounter);
+    const label = document.createElement('label');
+    label.className = 'loom-field-label';
+    label.id = base + '-label';
+    const content = document.createElement('div');
+    content.className = 'loom-field-content';
+    const hint = document.createElement('p');
+    hint.className = 'loom-field-hint loom-tone-muted';
+    hint.id = base + '-hint';
+    const error = document.createElement('p');
+    error.className = 'loom-field-error loom-tone-error';
+    error.id = base + '-error';
+    // Keep the live regions mounted even when empty so later feedback can be
+    // announced without moving focus away from the control.
+    for (const feedback of [hint, error]) {
+        feedback.setAttribute('aria-live', 'polite');
+        feedback.setAttribute('aria-atomic', 'true');
+    }
+    element.append(label, content, hint, error);
+    fieldState.set(element, { label, content, hint, error });
+    updateField(element, props);
+    context.onMount(() => syncFieldControl(element));
+    return {
+        element,
+        content(index) {
+            if (index !== 0) throw new TypeError('Field accepts one control child.');
+            return content;
+        },
+    };
+}
+
+function updateField(element, props) {
+    const state = fieldState.get(element);
+    for (const name of ['label', 'hint', 'error']) {
+        if (state[name].textContent !== props[name]) state[name].textContent = props[name];
+    }
+    syncFieldControl(element);
 }
 
 function createCard(props) {
@@ -657,8 +770,8 @@ export const BUILTIN_COMPONENTS = Object.freeze([
     {
         id: 'input',
         name: '输入框',
-        description: '单行输入框，触发 change 事件。',
-        events: ['change'],
+        description: '单行输入框；change 保留原生提交时机，input 实时传递 { value }，IME 组合结束后通知确认值。',
+        events: ['change', 'input'],
         props: {
             value: { type: 'string', default: '' },
             placeholder: { type: 'string', default: '' },
@@ -671,8 +784,8 @@ export const BUILTIN_COMPONENTS = Object.freeze([
     {
         id: 'textarea',
         name: '多行输入',
-        description: '多行文本输入框，触发 change 事件。',
-        events: ['change'],
+        description: '多行文本输入框；change 保留原生提交时机，input 实时传递 { value }，IME 组合结束后通知确认值。',
+        events: ['change', 'input'],
         props: {
             value: { type: 'string', default: '' },
             placeholder: { type: 'string', default: '' },
@@ -690,6 +803,7 @@ export const BUILTIN_COMPONENTS = Object.freeze([
         props: {
             checked: { type: 'boolean', default: false },
             label: { type: 'string', default: '' },
+            disabled: { type: 'boolean', default: false },
         },
         mount: createToggle,
         update: updateToggle,
@@ -702,9 +816,23 @@ export const BUILTIN_COMPONENTS = Object.freeze([
         props: {
             options: { type: 'array', required: true },
             value: { type: 'string', default: '' },
+            disabled: { type: 'boolean', default: false },
         },
         mount: createSelect,
         update: updateSelect,
+    },
+    {
+        id: 'field',
+        name: '表单字段',
+        description: '带真实标签、说明与错误反馈的表单容器，children 包含一个已有输入控件。',
+        container: true,
+        props: {
+            label: { type: 'string', required: true },
+            hint: { type: 'string', default: '' },
+            error: { type: 'string', default: '' },
+        },
+        mount: createField,
+        update: updateField,
     },
     {
         id: 'card',

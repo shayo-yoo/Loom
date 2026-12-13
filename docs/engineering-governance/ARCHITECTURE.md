@@ -10,6 +10,13 @@
 - `manifest.json` at the repository root is the SillyTavern third-party extension descriptor.
 - The UI depends on the public `globalThis.Loom` runtime API and exposes its own facade as `globalThis.LoomUI`. The UI does not import Core internals or own business capability execution.
 - Business-specific functionality belongs in extensions/scripts, not in Core.
+- Since 0.47.0, `Loom UI/authoring.js` and `authoring-helpers.js` add an extension-owned authoring facade over the existing component registry and keyed DOM view engine. Each `forExtension(id)` scope binds the Core client generation, owns its apps/local component registrations and is disposed by extension cleanup; it does not add a second renderer or persistence layer.
+
+## UI Authoring Lifecycle (0.47.0)
+
+An extension creates `LoomUI.forExtension(id)` during activation, then mounts one or more independent named apps. Each app holds a copied finite-JSON state object, produces a synchronous declarative tree, and sends updates through the existing keyed reconciliation engine. Local `nodes` helpers construct ordinary registered component nodes; `paginate` is a pure local-array helper. `actions` bridge explicit UI intent to the bound Core client and expose cooperative cancellation.
+
+The UI state belongs to the app and is not persisted automatically. An extension that needs recovery must explicitly use its own Core state API; persistence remains Core/store owned. App destruction releases its view and cancels action signals; scope disposal or Core extension cleanup releases all owned apps and scope-registered components. Cancellation cannot interrupt arbitrary synchronous code or undo already submitted external effects. Existing direct `createView`, `mountToSlot` and global component registration APIs remain compatible.
 
 ## Runtime Flow
 
@@ -41,6 +48,15 @@
 23. A rendered block cannot be refreshed by text: rendering replaces its marker with the widget container, so a widget that mutates its own data rebuilds through `rerenderBlocks` (live views) while `refreshBlocks` only discovers markers still present in message text. The character-panel sample depends on that distinction.
 
 21. UI has two mount targets: a self-owned element (the panel, the manager) or a **native slot** from the `slots.js` allowlist. A slot mount wraps a normal view in `.loom-slot`, is lazy when the container does not exist yet, replaces a previous mount for the same (extension, slot), and is an unregister cleanup so an extension cannot leave UI inside a host panel.
+
+## 0.46.1 本地包兼容修复
+
+- 延续普通 local-importer 的来源管理与浏览器账户包库，无 Core/Host 业务改动或存储 schema 迁移；本体只同步修复版本，内置导入器版本 0.1.1。
+- ZIP 作为推荐入口；文件夹依赖真实 webkitRelativePath，丢失相对路径时显式拒绝并指向 ZIP。另有明确的根目录多选模式，不能把多层目录压平或读取未选择的相邻文件。会话 previewFiles 实际连接此模式。
+- AST 保持模块 import 图规则，允许 new URL(path, import.meta.url) 的变量/模板/拼接路径。只改构造器/基址位置并保留表达式语法与嵌套模块编辑；共享的代次资源模块按来源模块定位到包内原始字节 URL。识别已解码的 AST 标识符防止 helper 名称与嵌套/Unicode 转义声明冲突。
+- 预览不执行路径表达式，字面量预检，运行时路径有兼容提示并在使用时检查。helper/blob 与原资源统一回收，不改变 JS 模块缓存或任意外部副作用边界。计算式 import/独立 import.meta、查询/片段、目录基址和超包路径仍不支持。
+- 面板安装、更新、启用、重载后读取实际状态；等待依赖或错误不会标为运行成功，停用更新仍停用，停止后迟到结果不重新启用旧操作。
+- [本轮变更](history/recent/CHG-20261212-061.md) · [导入指南](../guides/local-extension-import.md)。原 0.45 的资源字面量限定被本节兼容扩展；其它存储、更新与信任决定继续适用。
 
 ## 0.46.0 按扩展管理权限
 
@@ -84,6 +100,12 @@
 - CSS 与样式标记随 consumer/provider 生命周期回收。允许普通/nested/@media/@supports；其他 at-rule 拒绝。无 @scope 的浏览器对非空 CSS 显式报错；作用域不隔离脚本、继承或网络。
 - 资源用现有 Core state 保存、恢复显式 import 并重绑 hooks；不新增 Core 业务数据库、HTML 解释器、完整编辑器或沙箱。访问约束与自报身份的需求冲突 L-003/L-004 继续开放。
 - 取舍与适用边界见 [ADR-20261209-001](decisions/ADR-20261209-001.md)。
+
+## 0.48.0 样式与HTML模板（实施中）
+
+- 节点外观作为className/style元数据进入既有树与事务，不混入业务props；作用域CSS复用既有设施。
+- html-template将固定HTML和受管理绑定封装为普通注册组件；单个content出口承接Loom子节点，不另建重复视图引擎。组件可跨扩展引用，实例独立；provider清理只释放模板监听与样式，不销毁消费者的子节点。
+- Core/Host能力、授权与持久化不变；HTML/CSS不新增安全沙箱。固定模板首版无热更/export，框架编译器和独立样式市场不在范围。详见[ADR006](decisions/ADR-20261213-006.md)，验证待完成。
 
 ## Verification
 

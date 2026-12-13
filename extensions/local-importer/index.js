@@ -83,6 +83,7 @@ export default {
         current = session;
         session.previewZip = async file => { assertLive(session); const files = await readZip(file); assertLive(session); return session.manager.preview(files); };
         session.previewDirectory = async files => { assertLive(session); const data = await readDirectory(files); assertLive(session); return session.manager.preview(data); };
+        session.previewFiles = async files => { assertLive(session); const data = await readDirectory(files, { mode: 'files' }); assertLive(session); return session.manager.preview(data); };
         const registered = ui.listComponents(id).some(component => component.id === COMPONENT);
         if (!registered) ui.registerComponent(id, { id: COMPONENT, name: '本地扩展导入面板', props: {}, mount: () => createImporterPanel(current), unmount: () => current?.disposePanel?.() });
         core.addCleanup(id, () => stop(session));

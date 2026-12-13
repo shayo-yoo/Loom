@@ -184,7 +184,7 @@ function zipDirectory(bytes) {
 async function inflate(bytes, expected) {
     let stream;
     try { stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')); }
-    catch { fail('DECOMPRESSION_UNAVAILABLE', 'This browser does not support native deflate-raw decompression; use a folder or unpack the ZIP first.'); }
+    catch { fail('DECOMPRESSION_UNAVAILABLE', '此浏览器不支持 ZIP deflate 解压。请使用能保留目录结构的文件夹选择；只有根目录文件的小包也可解压后用“多选根目录文件”。'); }
     const reader = stream.getReader();
     const chunks = [];
     let total = 0;
@@ -232,18 +232,33 @@ export async function readZip(input) {
     return files;
 }
 
-/** Read a directory picker FileList (or File array), preserving relative paths. */
-export async function readDirectory(fileList) {
+/** Read a directory picker with relative paths, or explicit root-file multi-selection. */
+export async function readDirectory(fileList, { mode = 'directory' } = {}) {
+    if (mode !== 'directory' && mode !== 'files') fail('INVALID_SELECTION', '请选择文件夹或根目录多选文件入口。');
     const input = Array.from(fileList ?? []);
-    if (input.length > PACKAGE_LIMITS.files) fail('PACKAGE_LIMIT', 'Directory contains more than 512 files.');
+    if (!input.length) fail('INVALID_PACKAGE', '尚未选择扩展包文件。请选择完整 ZIP、文件夹或根目录文件。');
+    if (input.length > PACKAGE_LIMITS.files) fail('PACKAGE_LIMIT', 'Package selection contains more than 512 files.');
     const records = [];
     const seen = new Set();
     let total = 0;
     for (const file of input) {
         if (!file || typeof file.arrayBuffer !== 'function' || !Number.isSafeInteger(file.size) || file.size < 0) {
-            fail('INVALID_PACKAGE', 'Directory entries must be File objects.');
+            fail('INVALID_PACKAGE', '扩展包所选条目必须是文件。');
         }
-        const path = pathName(file.webkitRelativePath || file.name);
+        const relativePath = file.webkitRelativePath;
+        let path;
+        if (mode === 'directory') {
+            if (typeof relativePath !== 'string' || !relativePath) {
+                fail('DIRECTORY_PATH_UNAVAILABLE', '此设备的文件夹选择未提供相对路径，无法保留目录结构。请改选完整 ZIP（不用解压），或通过“多选根目录文件”同时选择 manifest.json、入口和所需文件。');
+            }
+            path = pathName(relativePath);
+        } else {
+            if (relativePath !== undefined && relativePath !== '') {
+                fail('INVALID_SELECTION', '根目录多选不能混入文件夹路径。请重新通过“多选根目录文件”选择同一根目录的文件；含子目录的包请使用完整 ZIP。');
+            }
+            path = pathName(file.name);
+            if (file.name.includes('/')) fail('INVALID_PATH', '根目录多选仅支持文件名；含子目录的包请使用完整 ZIP。');
+        }
         if (seen.has(path)) fail('DUPLICATE_PATH', `Duplicate package path: ${path}`);
         seen.add(path);
         total += file.size;
@@ -287,7 +302,8 @@ export function normalizePackage(input) {
     const manifests = files.filter(file => file.path === 'manifest.json' || file.path.endsWith('/manifest.json'));
     let selected = files.find(file => file.path === 'manifest.json');
     if (!selected) {
-        if (manifests.length !== 1) fail('INVALID_PACKAGE', 'Package must contain one root manifest.json or one unambiguous enclosing package.');
+        if (!manifests.length) fail('INVALID_PACKAGE', '所选扩展包缺少 manifest.json。请选择完整 ZIP 或文件夹；根目录多选需同时选择 manifest.json、JavaScript 入口和全部依赖文件，仅选择入口不会自动读取旁边文件。');
+        if (manifests.length !== 1) fail('INVALID_PACKAGE', '所选扩展包有多个 manifest.json，无法确定安装入口。请只选择一个完整扩展包。');
         selected = manifests[0];
         const prefix = selected.path.slice(0, -'manifest.json'.length);
         if (files.some(file => !file.path.startsWith(prefix))) fail('INVALID_PACKAGE', 'Files outside the enclosing package directory are not supported.');
@@ -311,7 +327,7 @@ export function normalizePackage(input) {
     }
     const entry = pathName(raw.entry === undefined ? 'index.js' : raw.entry);
     if (!/\.(?:js|mjs)$/i.test(entry)) fail('INVALID_MANIFEST', 'Manifest entry must be a .js or .mjs module.');
-    if (!files.some(file => file.path === entry)) fail('INVALID_MANIFEST', `Manifest entry does not exist: ${entry}`);
+    if (!files.some(file => file.path === entry)) fail('INVALID_MANIFEST', `所选扩展包缺少 manifest.json 声明的入口：${entry}。请选择包含该入口的完整 ZIP/文件夹，或在根目录多选中补选它；不会自动读取未选择的文件。`);
     const dependencies = idList(raw.dependencies, 'dependencies', idPattern);
     if (dependencies.includes(raw.id)) fail('INVALID_MANIFEST', 'Manifest dependencies must not include the extension itself.');
     const manifest = {

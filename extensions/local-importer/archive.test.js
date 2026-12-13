@@ -223,7 +223,7 @@ test('native deflate support has an explicit fallback error and stored ZIP stays
 
 test('directory limits are preflighted before any file read', async () => {
     let reads = 0;
-    const fake = (path, size) => ({ name: path, size, arrayBuffer: () => { reads++; return Promise.resolve(new ArrayBuffer(0)); } });
+    const fake = (path, size) => ({ name: path, webkitRelativePath: `root/${path}`, size, arrayBuffer: () => { reads++; return Promise.resolve(new ArrayBuffer(0)); } });
     await rejects(readDirectory([fake('a', 1), fake('large', PACKAGE_LIMITS.fileBytes + 1)]), 'PACKAGE_LIMIT');
     await rejects(readDirectory(Array.from({ length: 513 }, (_, index) => fake(String(index), 0))), 'PACKAGE_LIMIT');
     await rejects(readDirectory(Array.from({ length: 5 }, (_, index) => fake(String(index), PACKAGE_LIMITS.fileBytes))), 'PACKAGE_LIMIT');
@@ -264,6 +264,73 @@ test('overlapping local-file ranges and dishonest stored sizes are refused befor
     ]);
     await rejects(readZip(zip), 'INVALID_ZIP');
     await rejects(readZip(makeZip([{ path: 'x', data: 'many bytes', size: 1 }])), 'INVALID_ZIP');
+});
+
+test('directory selection rejects absent or mixed relative paths before reading files', async () => {
+    let reads = 0;
+    const tracked = (name, relativePath) => ({ name, size: 1, webkitRelativePath: relativePath, arrayBuffer: async () => { reads++; return new ArrayBuffer(1); } });
+    for (const selection of [
+        [tracked('index.js', undefined)],
+        [tracked('index.js', '')],
+        [tracked('manifest.json', 'root/manifest.json'), tracked('index.js', '')],
+        [tracked('manifest.json', 'root/manifest.json'), tracked('index.js', undefined)],
+    ]) await assert.rejects(readDirectory(selection), error => error.code === 'DIRECTORY_PATH_UNAVAILABLE'
+        && error.message.includes('相对路径') && error.message.includes('ZIP') && error.message.includes('多选根目录文件'));
+    assert.equal(reads, 0, 'missing relative paths never fall back to names or read preceding files');
+});
+
+test('explicit files mode imports a complete root-only package without invented directories', async () => {
+    const source = packageFiles().slice(0, 2);
+    const selected = source.map(entry => new File([entry.data], entry.path));
+    const result = normalizePackage(await readDirectory(selected, { mode: 'files' }));
+    assert.equal(result.manifest.id, 'local-test');
+    assert.deepEqual(result.files.map(file => file.path), ['index.js', 'manifest.json']);
+    assert.deepEqual(result.files.find(file => file.path === 'index.js').data, source[1].data);
+    await rejects(readDirectory(selected), 'DIRECTORY_PATH_UNAVAILABLE');
+});
+
+test('files mode rejects all relative-path selections and mixed directory/file inputs', async () => {
+    let reads = 0;
+    const plain = { name: 'manifest.json', size: 1, arrayBuffer: async () => { reads++; return new ArrayBuffer(1); } };
+    const relative = { name: 'index.js', webkitRelativePath: 'root/index.js', size: 1, arrayBuffer: async () => { reads++; return new ArrayBuffer(1); } };
+    for (const selection of [[relative], [plain, relative], [relative, plain]]) {
+        await assert.rejects(readDirectory(selection, { mode: 'files' }), error => error.code === 'INVALID_SELECTION'
+            && error.message.includes('文件夹路径') && error.message.includes('ZIP'));
+    }
+    assert.equal(reads, 0);
+});
+
+test('files mode retains filename safety, duplicate NFC detection and all preflight budgets', async () => {
+    let reads = 0;
+    const fake = (name, size = 0) => ({ name, size, arrayBuffer: async () => { reads++; return new ArrayBuffer(size); } });
+    for (const name of ['../index.js', 'nested/index.js', './index.js', 'a\\b.js', '/index.js', 'a%2fb.js']) {
+        await rejects(readDirectory([fake(name)], { mode: 'files' }), 'INVALID_PATH');
+    }
+    await rejects(readDirectory([fake('é.js'), fake('e\u0301.js')], { mode: 'files' }), 'DUPLICATE_PATH');
+    await rejects(readDirectory([fake('x'), fake('x')], { mode: 'files' }), 'DUPLICATE_PATH');
+    await rejects(readDirectory([fake('x', PACKAGE_LIMITS.fileBytes + 1)], { mode: 'files' }), 'PACKAGE_LIMIT');
+    await rejects(readDirectory(Array.from({ length: 513 }, (_, index) => fake(String(index))), { mode: 'files' }), 'PACKAGE_LIMIT');
+    await rejects(readDirectory(Array.from({ length: 5 }, (_, index) => fake(String(index), PACKAGE_LIMITS.fileBytes)), { mode: 'files' }), 'PACKAGE_LIMIT');
+    assert.equal(reads, 0);
+});
+
+test('root-file selection reports missing manifest or entry as a package problem', async () => {
+    const index = new File(['export default {};'], 'index.js');
+    const meta = new File([manifest()], 'manifest.json');
+    const filesOnly = await readDirectory([index], { mode: 'files' });
+    assert.throws(() => normalizePackage(filesOnly), error => error.code === 'INVALID_PACKAGE'
+        && error.message.startsWith('所选扩展包') && error.message.includes('manifest.json')
+        && error.message.includes('不会自动读取') && !error.message.startsWith('ZIP'));
+    const manifestOnly = await readDirectory([meta], { mode: 'files' });
+    assert.throws(() => normalizePackage(manifestOnly), error => error.code === 'INVALID_MANIFEST'
+        && error.message.startsWith('所选扩展包') && error.message.includes('index.js')
+        && error.message.includes('补选') && !error.message.startsWith('ZIP'));
+});
+
+test('invalid modes and empty selections are explicit errors without reading files', async () => {
+    await rejects(readDirectory([], { mode: 'flatten' }), 'INVALID_SELECTION');
+    await rejects(readDirectory([]), 'INVALID_PACKAGE');
+    await rejects(readDirectory([], { mode: 'files' }), 'INVALID_PACKAGE');
 });
 
 test('manifest requires Core-compatible identity, dependency, permission and existing module entry', () => {

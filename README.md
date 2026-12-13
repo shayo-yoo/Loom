@@ -11,15 +11,15 @@ Loom 根目录的 [manifest.json](manifest.json) 是 **ST 扩展清单**。把�
 - 本机 2026-12-11 已修复：当前 [ST 页面](http://127.0.0.1:8100/) 是 ST 1.19.1，实际用户安装目录是 [Loom 联接](<D:/APP/SillyTavern-1.19.1/data/default-user/extensions/Loom>)，目标为 [本地源码](<E:/DSH/Loom>)。旧 ST 中的 Loom-main 是独立副本，不会被当前服务发现；本轮没有覆盖它。
 - 联接以源码为唯一部署来源；源目录需保留。ST 的更新/分支操作也会作用于源仓库，日常开发应直接管理该仓库，不重复安装第二份 Loom。其它设备请使用各自实际服务器的目录。
 
-刷新 ST 后，在魔杖菜单点 **Loom**，或在扩展设置中展开 **Loom** 再点“打开 Loom 面板”。若不显示，检查 [本机发现接口](http://127.0.0.1:8100/api/extensions/discover) 是否包含 third-party/Loom，再检查当前 ST 上的清单资源是否 HTTP 200；本机清单地址为 [manifest](http://127.0.0.1:8100/scripts/extensions/third-party/Loom/manifest.json)。浏览器控制台的 `LoomUI.isReady()` 为 true 且 `Loom.getRuntimeInfo().version` 为 0.46.0，表示当前框架已加载。安装修复时的历史检查见 [本机安装修复记录](docs/engineering-governance/history/recent/CHG-20261211-056.md)。
+刷新 ST 后，在魔杖菜单点 **Loom**，或在扩展设置中展开 **Loom** 再点“打开 Loom 面板”。若不显示，检查 [本机发现接口](http://127.0.0.1:8100/api/extensions/discover) 是否包含 third-party/Loom，再检查当前 ST 上的清单资源是否 HTTP 200；本机清单地址为 [manifest](http://127.0.0.1:8100/scripts/extensions/third-party/Loom/manifest.json)。浏览器控制台的 `LoomUI.isReady()` 为 true 且 `Loom.getRuntimeInfo().version` 为 0.48.0，表示当前框架已加载。安装修复时的历史检查见 [本机安装修复记录](docs/engineering-governance/history/recent/CHG-20261211-056.md)。
 
 ## 现在能做什么
 
 - 普通扩展独立注册、发现、自调用和组合能力；显式契约版本、调用链授权与停用取消无需 Core 业务白名单。可运行的 [A/B/C 样例](examples/capability-ecosystem/README.md) 覆盖缺失、停用和不兼容更新降级。
 - 以声明的能力读写宿主数据：世界书（浏览/编辑/整本导入导出改名）、角色卡字段、聊天消息（追加/编辑/删除）、扩展自有设置与持久状态。
-- 扩展按包安装：直接在 Loom 面板的“本地扩展导入”中选择 ZIP 或文件夹，预览后安装，刷新自动恢复；支持更新回退、停用、重载和移除。包保存在当前浏览器/地址/酒馆账户，使用说明见 [本地导入指南](docs/guides/local-extension-import.md)。仓库内开发仍可放入 `extensions/<id>/` 后运行 `npm run extensions:index`，原模块 URL 安装入口也保留。
+- 扩展按包安装：直接在 Loom 面板的“本地扩展导入”中选择完整 ZIP、文件夹或根目录多文件，预览后安装，刷新自动恢复；0.46.1 支持变量/模板/拼接资源路径并修复手机选择引导；支持更新回退、停用、重载和移除。包保存在当前浏览器/地址/酒馆账户，使用说明见 [本地导入指南](docs/guides/local-extension-import.md)。仓库内开发仍可放入 `extensions/<id>/` 后运行 `npm run extensions:index`，原模块 URL 安装入口也保留。
 - 小功能用**脚本**：面板里粘贴一个 ES 模块即可运行，不需要目录与清单；脚本有独立身份，刷新后自动恢复。
-- 用 `LoomUI` 的 17 个组件搭界面：声明式视图树、键控重排保焦点、受控弹层与标签页。
+- 用 `LoomUI` 的内置组件搭建声明式视图；0.47.0 增加轻量作者入口 `forExtension(id).mount(...)`、实例级有限 JSON UI state、受控输入绑定、field/action/feedback 节点和本地分页，按 key 增量更新并随扩展生命周期清理。UI state 不自动持久化；显式保存请使用扩展自己的 Core state API。旧 `createView`、`mountToSlot`、组件注册及视图树 API 继续兼容。参见 [UI 作者指南](docs/guides/ui-authoring.md) 与[独立示例](examples/ui-authoring/README.md)。
 - 权限按扩展折叠管理：展开后逐项授权/撤销，也可批量处理当前主列表；旧授权在停启、刷新和正常更新后保留，新增权限默认关闭。权限提醒可直接定位到对应扩展，见 [权限管理指南](docs/guides/permission-management.md)。
 - 注册可检查、修改、导出和恢复的通用组合：声明结构 + 属性绑定 + 事件/本地 hooks + 每实例 CSS；热改保留未改动输入节点的草稿和焦点。
 - 生命周期失败清理资源并恢复可克隆数据；依赖按候选集合有序启动，提供方失效可诊断；脚本停用编辑与失败恢复保持一致。
@@ -62,11 +62,15 @@ npm run verify:browser
 
 脚本会核对登录用户与运行宿主的数据目录，拒绝夹具占用和数据目录中的符号链接/联接；仅清理本轮随机夹具，并通过宿主 API 恢复原 Loom 设置、世界书选择、persona 绑定和活跃会话，最后核对落盘结果。中断或宿主错误会明确记录失败，隔离数据目录仍是推荐的验收方式。
 
-写扩展请从 [docs/guides/writing-an-extension.md](docs/guides/writing-an-extension.md) 开始。
+UI 外观与静态 HTML 模板组件参见 [样式指南](docs/guides/ui-styling.md)：节点 className/style、应用作用域 CSS 与可跨扩展引用的 HTML 组件。
+
+写扩展请从 [docs/guides/writing-an-extension.md](docs/guides/writing-an-extension.md) 开始；专注面板交互可阅读 [UI 作者指南](docs/guides/ui-authoring.md)。
 
 ### 本机浏览器验收前提
 
-独立 dataRoot 的用户需要先完成 SillyTavern 的首次使用引导。宿主仍会发现安装目录内的全局第三方插件；如有插件阻塞初始化，可在该验收用户中停用无关插件后复验。当前 0.46.0 完整 Node **552/552**、ST 1.19.1 隔离 Chrome **363/363**，含 30 项分组权限管理检查和 31 项本地导入回归。权限单项/批量操作、旧请求失效、停启与整页刷新保留、更新新增权限默认关闭，以及 390px 折叠/键盘/44px 操作目标均通过。见 [0.46 变更及证据](docs/engineering-governance/history/recent/CHG-20261211-059.md) 和 [权限管理指南](docs/guides/permission-management.md)。本轮权限界面、指南与验收证据按用户授权纳入 GitHub 发布范围，见 [0.46 发布记录](docs/engineering-governance/history/recent/CHG-20261212-060.md)。
+当前 0.46.1 已完成本地导入兼容修复：完整 Node **606/606**、ST 1.19.1 隔离 Chrome **385/385**，含本地导入 **53/53**。覆盖完整 ZIP、变量/模板/拼接/子模块资源路径、根目录多选、缺清单/丢失目录路径引导、390px 布局、刷新恢复、更新回退与移除清理。多选和 ZIP 使用真实 Chrome 文件输入；丢失目录路径用浏览器 FileList 模拟，未计为真安卓系统对话框。包仍仅保存在当前浏览器/地址/账户，不写服务端目录。本轮尚未提交或推送；见 [本轮记录](docs/engineering-governance/history/recent/CHG-20261212-061.md) 和 [本地导入指南](docs/guides/local-extension-import.md)。
+
+独立 dataRoot 的用户需要先完成 SillyTavern 的首次使用引导。宿主仍会发现安装目录内的全局第三方插件；如有插件阻塞初始化，可在该验收用户中停用无关插件后复验。历史 0.46.0 完整 Node **552/552**、ST 1.19.1 隔离 Chrome **363/363**，含 30 项分组权限管理检查和 31 项本地导入回归。权限单项/批量操作、旧请求失效、停启与整页刷新保留、更新新增权限默认关闭，以及 390px 折叠/键盘/44px 操作目标均通过。见 [0.46 变更及证据](docs/engineering-governance/history/recent/CHG-20261211-059.md) 和 [权限管理指南](docs/guides/permission-management.md)。本轮权限界面、指南与验收证据按用户授权纳入 GitHub 发布范围，见 [0.46 发布记录](docs/engineering-governance/history/recent/CHG-20261212-060.md)。
 
 历史 0.45.0 完整 Node **543/543**、ST 1.19.1 隔离 Chrome **333/333**，含 31 项本地导入检查：ZIP 与实际目录文件输入、真实 IndexedDB、刷新恢复、成功更新/失败回退及停用/移除清理。包库只保存在当前浏览器/地址/账户，不等于宿主实体文件；其它浏览器、实体系统选择窗口和真手机仍待验证。见 [0.45 变更及证据](docs/engineering-governance/history/recent/CHG-20261211-057.md)。
 

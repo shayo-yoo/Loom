@@ -5,6 +5,7 @@
  */
 
 import { getComponent, resolveProps } from './components.js';
+import { copyNodeStyles } from './node-styles.js';
 
 export function normalizeNode(node) {
     if (typeof node === 'string') {
@@ -24,7 +25,7 @@ export function normalizeNode(node) {
     };
     // Omitted entirely when absent so unkeyed trees keep their existing shape.
     if (node.key !== undefined) normalized.key = node.key;
-    return normalized;
+    return copyNodeStyles(node, normalized);
 }
 
 function validateKey(key, path) {
@@ -88,7 +89,7 @@ export function validateNode(node, path = 'root') {
 
     const validated = { component: definition.id, props, children, on: normalized.on };
     if (normalized.key !== undefined) validated.key = normalized.key;
-    return validated;
+    return copyNodeStyles(normalized, validated);
 }
 
 export function describeNode(node) {
@@ -100,7 +101,7 @@ export function describeNode(node) {
     };
     // Only surfaced when present, so unkeyed trees keep their existing shape.
     if (normalized.key !== undefined) description.key = normalized.key;
-    return description;
+    return copyNodeStyles(normalized, description);
 }
 
 function serializeValue(value) {
@@ -141,7 +142,7 @@ export function serializeNode(node) {
     // Keys are structure, not behaviour: they survive serialization so a
     // re-mounted list keeps its identity semantics.
     if (normalized.key !== undefined) serialized.key = serializeValue(normalized.key);
-    return serialized;
+    return copyNodeStyles(normalized, serialized);
 }
 
 export function locateNode(tree, path) {

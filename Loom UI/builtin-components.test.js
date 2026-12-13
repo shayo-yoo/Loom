@@ -95,6 +95,259 @@ test('textarea emits the edited value through its change handler', () => {
     assert.deepEqual(received.payload, { value: 'hello textarea' });
 });
 
+for (const component of ['input', 'textarea']) {
+    test(component + ' emits live input and retains the native change contract', () => {
+        const seen = [];
+        const view = createView(owner, {
+            id: component + '-events',
+            root: {
+                component,
+                props: { value: '' },
+                on: {
+                    input: event => seen.push(event),
+                    change: event => seen.push(event),
+                },
+            },
+        });
+        const control = view.element;
+        control.value = 'live';
+        control.dispatchEvent(createEvent('input'));
+        assert.equal(seen.length, 1, 'input does not also emit change');
+        assert.equal(seen[0].event, 'input');
+        assert.deepEqual(seen[0].payload, { value: 'live' });
+        assert.equal(seen[0].viewId, component + '-events');
+        assert.equal(seen[0].extensionId, owner);
+        assert.deepEqual(seen[0].path, []);
+        control.dispatchEvent(createEvent('change'));
+        assert.equal(seen[1].event, 'change');
+        assert.deepEqual(seen[1].payload, { value: 'live' });
+        view.setProps([], { value: 'programmatic' });
+        assert.equal(control.value, 'programmatic');
+        assert.equal(seen.length, 2, 'prop writes do not emit user events');
+    });
+
+    test(component + ' preserves an unsubmitted draft on unrelated prop updates', () => {
+        const view = createView(owner, { root: { component, props: { value: 'seed' } } });
+        const control = view.element;
+        control.value = 'draft';
+        control.focus();
+        control.setSelectionRange(2, 4);
+        view.setProps([], { placeholder: 'Updated hint' });
+        assert.equal(view.element, control);
+        assert.equal(control.value, 'draft');
+        assert.equal(document.activeElement, control);
+        assert.equal(control.selectionStart, 2);
+        assert.equal(control.selectionEnd, 4);
+        view.setProps([], { value: 'replacement' });
+        assert.equal(control.value, 'replacement', 'a changed declared value still applies');
+    });
+
+    test(component + ' defers IME input until compositionend and deduplicates the final input', () => {
+        const seen = [];
+        let view;
+        view = createView(owner, {
+            root: {
+                component,
+                props: { value: 'seed' },
+                on: { input: event => {
+                    seen.push(event.payload);
+                    view.setProps([], { value: event.payload.value });
+                } },
+            },
+        });
+        const control = view.element;
+        control.focus();
+        control.dispatchEvent(createEvent('compositionstart'));
+        control.value = '中';
+        control.setSelectionRange(1, 1);
+        control.dispatchEvent(createEvent('input', { isComposing: true }));
+        control.dispatchEvent(createEvent('input'));
+        assert.deepEqual(seen, [], 'neither an IME flag nor the tracked composition emits a draft');
+        view.setProps([], { value: 'outside update', placeholder: 'Changed while composing' });
+        assert.equal(control.value, '中', 'prop writes cannot interrupt the composition');
+        assert.equal(control.selectionStart, 1);
+        control.value = '中文';
+        control.dispatchEvent(createEvent('compositionend'));
+        assert.deepEqual(seen, [{ value: '中文' }]);
+        assert.equal(view.element, control);
+        assert.equal(document.activeElement, control);
+        assert.equal(view.describe().props.value, '中文');
+        control.dispatchEvent(createEvent('input', { isComposing: false }));
+        assert.equal(seen.length, 1, 'the matching final native input is suppressed');
+        control.value = '中文!';
+        control.dispatchEvent(createEvent('input'));
+        assert.deepEqual(seen, [{ value: '中文' }, { value: '中文!' }]);
+        control.dispatchEvent(createEvent('compositionstart'));
+        control.value = '下一次';
+        control.dispatchEvent(createEvent('input', { isComposing: true }));
+        control.dispatchEvent(createEvent('compositionend'));
+        assert.deepEqual(seen.at(-1), { value: '下一次' }, 'a new composition can commit without a trailing input');
+    });
+
+    test(component + ' also defers an input marked isComposing without compositionstart', () => {
+        const seen = [];
+        const view = createView(owner, {
+            root: { component, on: { input: event => seen.push(event.payload) } },
+        });
+        view.element.value = '候选';
+        view.element.dispatchEvent(createEvent('input', { isComposing: true }));
+        view.setProps([], { value: 'other' });
+        assert.equal(view.element.value, '候选');
+        assert.deepEqual(seen, []);
+        view.element.dispatchEvent(createEvent('compositionend'));
+        assert.deepEqual(seen, [{ value: '候选' }]);
+    });
+}
+
+test('an IME commit before compositionend is reported once and native change stays independent', () => {
+    const seen = [];
+    const view = createView(owner, {
+        root: { component: 'input', on: {
+            input: event => seen.push(['input', event.payload]),
+            change: event => seen.push(['change', event.payload]),
+        } },
+    });
+    view.element.dispatchEvent(createEvent('compositionstart'));
+    view.element.value = '确认';
+    view.element.dispatchEvent(createEvent('input', { isComposing: false }));
+    assert.deepEqual(seen, [], 'the tracked composition also guards a pre-end commit input');
+    view.element.dispatchEvent(createEvent('compositionend'));
+    view.element.dispatchEvent(createEvent('change'));
+    assert.deepEqual(seen, [['input', { value: '确认' }], ['change', { value: '确认' }]]);
+});
+
+test('field declares required label and default feedback without expanding prop metadata', () => {
+    const field = BUILTIN_COMPONENTS.find(component => component.id === 'field');
+    assert.equal(field.container, true);
+    assert.deepEqual(field.props.label, { type: 'string', required: true });
+    assert.deepEqual(field.props.hint, { type: 'string', default: '' });
+    assert.deepEqual(field.props.error, { type: 'string', default: '' });
+    assert.throws(() => createView(owner, {
+        root: { component: 'field', children: [{ component: 'input' }] },
+    }), /"label" is required/);
+    for (const prop of ['label', 'hint', 'error']) {
+        assert.throws(() => createView(owner, {
+            root: { component: 'field', props: { label: 'Label', [prop]: 1 } },
+        }), /expects string/);
+    }
+    assert.throws(() => createView(owner, {
+        root: { component: 'field', props: { label: 'Label' }, children: [{ component: 'input' }, { component: 'input' }] },
+    }), /one control child/);
+});
+
+for (const child of [
+    { component: 'input' },
+    { component: 'textarea' },
+    { component: 'select', props: { options: ['One', 'Two'] } },
+    { component: 'toggle', props: { label: 'Enable' } },
+]) {
+    test('field labels the native ' + child.component + ' control and exposes safe, dynamic feedback', () => {
+        const view = createView(owner, {
+            root: {
+                component: 'field',
+                props: { label: '<b>Name</b>', hint: '<img src=x>', error: '<script>bad</script>' },
+                children: [child],
+            },
+        });
+        const field = view.element;
+        const label = field.querySelector('.loom-field-label');
+        const hint = field.querySelector('.loom-field-hint');
+        const error = field.querySelector('.loom-field-error');
+        const control = field.querySelector('input') ?? field.querySelector('textarea') ?? field.querySelector('select');
+        assert.equal(label.tagName, 'LABEL');
+        assert.equal(label.getAttribute('for'), control.id);
+        assert.ok(control.id);
+        assert.equal(label.textContent, '<b>Name</b>');
+        assert.equal(hint.textContent, '<img src=x>');
+        assert.equal(error.textContent, '<script>bad</script>');
+        for (const tag of ['b', 'img', 'script']) assert.equal(field.querySelector(tag), null);
+        assert.equal(control.getAttribute('aria-describedby'), hint.id + ' ' + error.id);
+        assert.equal(control.getAttribute('aria-invalid'), 'true');
+        assert.equal(hint.getAttribute('aria-live'), 'polite');
+        assert.equal(error.getAttribute('aria-live'), 'polite');
+        assert.equal(error.getAttribute('aria-atomic'), 'true');
+        assert.equal(field.querySelector('.loom-field-content').children.length, 1);
+        if (child.component === 'toggle') assert.equal(field.querySelector('label label'), null, 'labels are never nested');
+
+        control.focus();
+        control.setAttribute('aria-describedby', 'external ' + control.getAttribute('aria-describedby'));
+        view.setProps([], { label: 'Renamed', hint: '', error: 'New feedback' });
+        assert.equal(view.element, field);
+        assert.equal(field.querySelector('.loom-field-label'), label);
+        assert.equal(label.textContent, 'Renamed');
+        assert.equal(error.textContent, 'New feedback');
+        assert.equal(control.getAttribute('aria-describedby'), 'external ' + error.id);
+        assert.equal(document.activeElement, control, 'feedback updates preserve focus');
+        view.setProps([], { error: '' });
+        assert.equal(control.getAttribute('aria-describedby'), 'external');
+        assert.equal(control.hasAttribute('aria-invalid'), false);
+        assert.equal(error.textContent, '');
+    });
+}
+
+test('field feedback can start empty and relinks when its control is replaced', () => {
+    const view = createView(owner, {
+        root: { component: 'field', props: { label: 'Name' }, children: [{ component: 'input', key: 'old' }] },
+    });
+    const field = view.element;
+    const original = field.querySelector('input');
+    const hint = field.querySelector('.loom-field-hint');
+    const error = field.querySelector('.loom-field-error');
+    assert.equal(original.hasAttribute('aria-describedby'), false);
+    assert.equal(original.hasAttribute('aria-invalid'), false);
+    view.setProps([], { hint: 'Help', error: 'Required' });
+    view.setChildren([], [{ component: 'textarea', key: 'new' }]);
+    const replacement = field.querySelector('textarea');
+    assert.equal(field.querySelector('.loom-field-label').getAttribute('for'), replacement.id);
+    assert.equal(replacement.getAttribute('aria-describedby'), hint.id + ' ' + error.id);
+    assert.equal(replacement.getAttribute('aria-invalid'), 'true');
+    view.setProps([], { hint: '', error: '' });
+    assert.equal(replacement.hasAttribute('aria-describedby'), false);
+    assert.equal(replacement.hasAttribute('aria-invalid'), false);
+    assert.equal(field.querySelector('.loom-field-error'), error, 'the live region stays mounted');
+
+    const other = createView(owner, {
+        root: { component: 'field', props: { label: 'Other' }, children: [{ component: 'input' }] },
+    });
+    assert.notEqual(other.element.querySelector('input').id, replacement.id, 'separate fields have distinct ids');
+});
+
+test('field child events retain their control path and handlers after reconciliation', () => {
+    const seen = [];
+    const tree = handler => ({ component: 'field', props: { label: 'Search' }, children: [{
+        component: 'input', key: 'search', on: { input: handler },
+    }] });
+    const view = createView(owner, { root: tree(event => seen.push(['old', event.path, event.payload])) });
+    const control = view.element.querySelector('input');
+    view.reconcileRoot(tree(event => seen.push(['new', event.path, event.payload])));
+    control.value = 'found';
+    control.dispatchEvent(createEvent('input'));
+    assert.deepEqual(seen, [['new', [0], { value: 'found' }]]);
+});
+
+for (const component of ['toggle', 'select']) {
+    test(component + ' supports disabled at mount and update with its existing change payload', () => {
+        const seen = [];
+        const view = createView(owner, {
+            root: {
+                component,
+                props: { disabled: true, ...(component === 'select' ? { options: ['a', 'b'], value: 'a' } : {}) },
+                on: { change: event => seen.push(event.payload) },
+            },
+        });
+        const control = component === 'toggle' ? view.element.querySelector('input') : view.element;
+        assert.equal(control.disabled, true);
+        view.setProps([], { disabled: false });
+        assert.equal(control.disabled, false);
+        if (component === 'toggle') control.checked = true;
+        else control.value = 'b';
+        control.dispatchEvent(createEvent('change'));
+        assert.deepEqual(seen, [component === 'toggle' ? { checked: true } : { value: 'b' }]);
+        view.setProps([], { disabled: true });
+        assert.equal(control.disabled, true);
+    });
+}
+
 test('new components are registered as short names with props, containers and events', () => {
     const byId = new Map(BUILTIN_COMPONENTS.map(component => [component.id, component]));
 

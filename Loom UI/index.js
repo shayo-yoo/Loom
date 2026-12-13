@@ -10,6 +10,8 @@ import '../Loom%20Core/index.js';
 import '../Loom%20Host/index.js';
 import { registerComponent, listComponents } from './components.js';
 import { BUILTIN_COMPONENTS } from './builtin-components.js';
+import { forExtension } from './authoring.js';
+import { nodes, paginate } from './authoring-helpers.js';
 import {
     createView,
     createViewFromSerialized,
@@ -19,6 +21,7 @@ import {
     serializeView,
 } from './views.js';
 import { serializeNode } from './view-tree.js';
+import { registerHtmlComponent } from './html-template.js';
 import { copyJson } from './composite-structure.js';
 import {
     describeCompositeComponent,
@@ -970,6 +973,7 @@ function installUiApi() {
     if (globalThis.LoomUI) return;
     const ui = Object.freeze({
         ExtensionId: EXTENSION_ID,
+        forExtension, nodes, paginate,
         registerComponent: (extensionIdOrComponent, maybeComponent) => (
             typeof extensionIdOrComponent === 'string'
                 ? registerComponent(extensionIdOrComponent, maybeComponent)
@@ -980,6 +984,11 @@ function installUiApi() {
             typeof extensionIdOrDefinition === 'string'
                 ? registerCompositeComponent(extensionIdOrDefinition, maybeDefinition)
                 : registerCompositeComponent(EXTENSION_ID, extensionIdOrDefinition)
+        ),
+        registerHtmlComponent: (extensionIdOrDefinition, maybeDefinition) => (
+            typeof extensionIdOrDefinition === 'string'
+                ? registerHtmlComponent(extensionIdOrDefinition, maybeDefinition)
+                : registerHtmlComponent(EXTENSION_ID, extensionIdOrDefinition)
         ),
         describeCompositeComponent,
         updateCompositeComponent,

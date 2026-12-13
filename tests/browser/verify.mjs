@@ -33,6 +33,8 @@ import { probeCompositions } from './compositions.mjs';
 import { probeCapabilityEcosystem } from './capability-ecosystem.mjs';
 import { probeLocalImporter } from './local-importer.mjs';
 import { probePermissionManager } from './permission-manager.mjs';
+import { probeUiAuthoring } from './ui-authoring.mjs';
+import { probeUiStyling } from './ui-styling.mjs';
 
 const RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12);
 const fixtureName = label => '__loom_verify_' + RUN_ID + '_' + label + '__';
@@ -2957,6 +2959,8 @@ async function main() {
         await runProbe('component lifecycle', probeComponentLifecycle, cdp);
         await runProbe('keyed reconciliation', probeKeyedReconciliation, cdp);
         await runProbe('compositions', page => probeCompositions(page, assertThat, RUN_ID), cdp);
+        await runProbe('ui authoring', page => probeUiAuthoring(page, assertThat, RUN_ID), cdp);
+        await runProbe('ui styling', page => probeUiStyling(page, assertThat, RUN_ID), cdp);
         await runProbe('manifest loading', probeManifestLoading, cdp);
         await runProbe('state persistence', probeStatePersistence, cdp);
         await runProbe('chat write', probeChatWrite, cdp);

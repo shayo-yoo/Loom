@@ -1,0 +1,7 @@
+{
+  "recent_limit": 20,
+  "recent_chars": 24000,
+  "archive_after_days": 30,
+  "summary_max_chars": 5000,
+  "query_limit": 10
+}
