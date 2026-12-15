@@ -2,6 +2,9 @@
 
 | 主题/关键词 | 权威入口 | 最后核验 |
 |---|---|---|
+| 单用户重启 / 找回旧安装包 | [分库决策](decisions/ADR-20261214-007.md)、[实测](restart-20261214-065.json) | 2026-12-14 |
+| 本地导入 / GitHub 查更 | [指南](../guides/local-extension-import.md)、[记录](history/recent/CHG-20261214-064.md) | 2026-12-14 |
+| 本地导入器紧凑面板 / 0.2.2 | [指南](../guides/local-extension-import.md)、[变更](history/recent/CHG-20261216-066.md) | 已完成（2026-12-16；Node 690/690、Chrome 426/426、真实后端重启20/20） |
 | UI作者体验 / forExtension / mount / state / actions / field | [设计](decisions/ADR-20261213-005.md)、[API](API_INDEX.md)、[任务](history/tasks/TASK-20261213T115422055924Z-cc311fa2/journal.md) | 2026-12-13（662 Node / 408 browser / TS通过） |
 | UI样式 / HTML模板 / className / scope CSS | [指南](../guides/ui-styling.md)、[设计](decisions/ADR-20261213-006.md)、[变更](history/recent/CHG-20261213-063.md) | 2026-12-13（Node670 / Browser425 / TS通过） |
 | 本地扩展导入 / ZIP / 安卓 / 资源URL | [指南](../guides/local-extension-import.md)、[0.46.1记录](history/recent/CHG-20261212-061.md) | 2026-12-13 |

@@ -1,0 +1,40 @@
+PASS only dedicated initial service is selected {"pid":22288}
+PASS single-user authenticated scope is stable form {"created":1797353525379,"handle":"default-user","accountsEnabled":false,"single":true,"scope":"[\"default-user\"]"}
+PASS fresh profile starts without fixture packages ""
+PASS real root-files change previews without executing ""
+PASS confirmed new package activates ""
+PASS legacy discovery leaves package uninstalled ""
+PASS legacy preview requires confirmation and preserves disabled choice ""
+PASS restored legacy package stays disabled and bytes verified {"records":[{"id":"verify-restart-active-1c2c43eb55","enabled":true,"storedHash":"sha256:70bdb0212f73cf8e41d5f1ba1298487ee7777de772ec49bd9c79ed2a420491cb","computedHash":"sha256:70bdb0212f73cf8e41d5f1ba1298487ee7777de772ec49bd9c79ed2a420491cb","byteLength":395,"files":[{"path":"index.js","length":206},{"path":"manifest.json","length":189}]},{"id":"verify-restart-disabled-1c2c43eb55","enabled":false,"storedHash":"sha256:f8e7ec74a6cc33b3fac75a8224581fbd619c4ef965f76fcfa9135355e2fc52d1","computedHash":"sha256:f8e7ec74a6cc33b3fac75a8224581fbd619c4ef965f76fcfa9135355e2fc52d1","byteLength":400,"files":[{"path":"index.js","length":206},{"path":"manifest.json","length":194}]}],"activeState":"active","disabledState":null,"capability":{"success":true,"data":"restart-ok"},"rows":[{"id":"verify-restart-active-1c2c43eb55","text":"后端重启验证 · 已启用 1.0.0已安装 · 运行中包详情verify-restart-active-1c2c43eb55 · 2 个文件停用重新载入移除（含数据）"},{"id":"verify-restart-disabled-1c2c43eb55","text":"旧包恢复验证 · 保持停用 1.0.0已安装 · 已停用包详情verify-restart-disabled-1c2c43eb55 · 2 个文件启用重新载入移除（含数据）"}],"counts":"已安装 2 · 运行中 1 · 已停用 1 · 待重试 0","locks":[{"name":"loom-local-importer:[\"default-user\"]","mode":"exclusive"}],"databases":["SillyTavern_ChatCompletions","SillyTavern_TextCompletions","loom-local-importer-v1:[\"default-user\",\"1234567890123\"]","loom-local-importer-v1:[\"default-user\"]"]}
+PASS new installed capability is usable {"success":true,"data":"restart-ok"}
+PASS compact mobile panel has no internal horizontal overflow {"viewport":{"width":390,"height":844},"rect":{"x":18,"y":212,"width":343,"height":602},"clientWidth":341,"scrollWidth":341,"moreOpen":false,"buttons":[{"height":44,"text":"选择 ZIP（推荐）"}]}
+PASS exclusive lock uses stable account scope [{"name":"loom-local-importer:[\"default-user\"]","mode":"exclusive"}]
+Error: Command failed: powershell.exe -NoProfile -Command Get-NetTCPConnection -LocalPort 5819 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
+    at genericNodeError (node:internal/errors:985:15)
+    at wrappedFn (node:internal/errors:539:14)
+    at checkExecSyncError (node:child_process:925:11)
+    at execFileSync (node:child_process:961:15)
+    at ps (file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:16:19)
+    at listener (file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:17:33)
+    at file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:77:92
+node:internal/errors:985
+  const err = new Error(message);
+              ^
+
+Error: Command failed: powershell.exe -NoProfile -Command Get-NetTCPConnection -LocalPort 5819 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
+    at genericNodeError (node:internal/errors:985:15)
+    at wrappedFn (node:internal/errors:539:14)
+    at checkExecSyncError (node:child_process:925:11)
+    at execFileSync (node:child_process:961:15)
+    at ps (file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:16:19)
+    at listener (file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:17:33)
+    at file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:85:211 {
+  status: 1,
+  signal: null,
+  output: [ null, '', '' ],
+  pid: 2676,
+  stdout: '',
+  stderr: ''
+}
+
+Node.js v24.16.0

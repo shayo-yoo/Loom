@@ -1,6 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openPackageStore } from './storage.js';
+import { openPackageStore, findLegacyPackages, previewLegacyPackage } from './storage.js';
+
+test('legacy search is read-only, excludes unrelated scopes and verifies old packages before restoration', async t => {
+    const scope = '["default-user","123"]';
+    const { store, indexedDB } = await open(scope);
+    await store.put(packageRecord('sample', { enabled: false }));
+    store.close();
+    const names = [scope, '["default-user"]', '["alice","123"]', '["default-user","abc"]'];
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {
+        open: indexedDB.open.bind(indexedDB),
+        databases: async () => names.map(key => ({ name: databaseName(key) })),
+    } });
+    t.after(() => { if (previous) Object.defineProperty(globalThis, 'indexedDB', previous); else delete globalThis.indexedDB; });
+    const result = await findLegacyPackages(new AbortController().signal);
+    assert.equal(result.failed, 0);
+    assert.deepEqual(result.items.map(item => item.scope), [scope]);
+    assert.equal(indexedDB.openCalls.length, 2);
+    const [item] = result.items;
+    const preview = { action: 'install', pkg: { manifest: { id: item.id } }, contentHash: item.contentHash };
+    const manager = { preview: async () => preview };
+    assert.equal((await previewLegacyPackage(item, manager)).restoreDisabled, true);
+    await assert.rejects(previewLegacyPackage({ ...item, scope: names[2] }, manager), /标识/);
+    await assert.rejects(previewLegacyPackage({ ...item, contentHash: 'stale' }, manager), /改变/);
+    preview.action = 'update';
+    await assert.rejects(previewLegacyPackage(item, manager), /覆盖/);
+    preview.contentHash = 'mismatch';
+    await assert.rejects(previewLegacyPackage(item, manager), /校验/);
+    assert.equal(indexedDB.transactions.filter(tx => tx.mode === 'readwrite').length, 1);
+});
 
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const databaseName = scope => `loom-local-importer-v1:${scope}`;

@@ -78,6 +78,114 @@ function setup(t, { supportsMultiple = true, supportsDirectory = true, ready = t
     return { root, session, manager, calls, controller, action, input, change };
 }
 
+const installed = (id, overrides = {}) => ({ id, name: id, version: '1', fileCount: 2, enabled: true, state: 'active', ...overrides });
+const github = { repo: 'demo/package', sha: 'a'.repeat(40) };
+
+test('runtime counts distinguish installed records and retry only enabled non-running entries', async t => {
+    const packages = [installed('bad', { state: 'failed', error: 'bad import' }), installed('live'),
+        installed('off', { enabled: false }), installed('waiting', { state: 'failed', errorCode: 'DEPENDENCY_MISSING' })];
+    const h = setup(t, { packages });
+    assert.match(h.input('counts').textContent, /已安装 4 · 运行中 1 · 已停用 1 · 待重试 2/);
+    assert.match(h.input('packages').textContent, /已安装 · 加载失败.*等待依赖/);
+    assert.match(h.action('reload').textContent, /重试/);
+    h.manager.reload = async id => {
+        h.calls.reload.push(id);
+        if (id === 'bad') throw new Error('still broken');
+        Object.assign(packages[3], { state: 'active', errorCode: null });
+    };
+    h.action('retry-failed').click();
+    await settle();
+    assert.deepEqual(h.calls.reload, ['bad', 'waiting']);
+    assert.deepEqual(h.calls.toggle, []);
+    assert.match(h.input('counts').textContent, /运行中 2 · 已停用 1 · 待重试 1/);
+    assert.match(h.input('status').textContent, /still broken/);
+});
+
+test('GitHub same-content tracking confirms the source switch without running the package', async t => {
+    const previousGitHub = { ...github, repo: 'old/package' };
+    const h = setup(t, { packages: [installed('picker-test', { github: previousGitHub })] });
+    const selected = previewInfo({ action: 'track', github, previousGitHub });
+    const requests = [];
+    h.session.previewGitHub = async input => { requests.push(input); return selected; };
+    h.manager.install = async value => { h.calls.install.push(value); return { tracked: true, identical: true }; };
+    h.input('github').value = '  demo/package  ';
+    h.action('preview-github').click();
+    await settle();
+    assert.deepEqual(requests, [github.repo]);
+    assert.ok(h.input('preview').textContent.includes(github.sha));
+    assert.ok(h.input('preview').textContent.includes('更换 GitHub 来源：old/package → demo/package'));
+    assert.match(h.action('install').textContent, /仅绑定/);
+    assert.deepEqual(h.calls.install, []);
+    h.action('install').click();
+    await settle();
+    assert.deepEqual(h.calls.install, [selected]);
+    assert.match(h.input('status').textContent, /已绑定 GitHub 来源/);
+    assert.deepEqual(h.calls.reload, []);
+});
+
+test('local updates warn about unlinking the previous GitHub repository before confirmation', async t => {
+    const h = setup(t);
+    h.session.previewZip = async () => previewInfo({ action: 'update', previousVersion: '1', previousGitHub: github });
+    h.change('zip', [{}]);
+    await settle();
+    assert.ok(h.input('preview').textContent.includes('解绑 GitHub 来源：demo/package'));
+    assert.deepEqual(h.calls.install, []);
+});
+
+test('check all isolates errors, skips local packages and pins update previews to the checked commit and id', async t => {
+    const h = setup(t, { packages: [installed('local'), installed('error', { github: { ...github, repo: 'demo/error' } }),
+        installed('picker-test', { github, enabled: false }), installed('same', { github: { ...github, repo: 'demo/same' } })] });
+    const head = { ...github, sha: 'b'.repeat(40) };
+    const checks = [], previews = [];
+    h.session.checkGitHub = async repo => {
+        checks.push(repo);
+        if (repo === 'demo/error') throw new Error('offline');
+        return repo === github.repo ? head : { ...github, repo };
+    };
+    h.session.previewGitHub = async (...args) => {
+        previews.push(args);
+        return previewInfo({ github: head, previousGitHub: github, action: 'update', previousVersion: '1' });
+    };
+    h.action('check-all').click();
+    await settle();
+    assert.deepEqual(checks, ['demo/error', github.repo, 'demo/same']);
+    assert.match(h.input('packages').textContent, /offline.*提交有变化.*已是最新提交/);
+    assert.deepEqual(previews, []);
+    h.action('preview-update').click();
+    await settle();
+    assert.deepEqual(previews, [[head, 'picker-test']]);
+    assert.ok(h.input('preview').textContent.includes(head.sha));
+    assert.deepEqual(h.calls.install, []);
+    h.action('install').click();
+    await settle();
+    assert.deepEqual(h.calls.install[0].github, head);
+    assert.equal(h.action('preview-update'), null);
+    assert.match(h.input('status').textContent, /保持停用/);
+});
+
+test('single check cannot create a preview after a failed recheck or panel disposal', async t => {
+    const h = setup(t, { packages: [installed('one', { github }), installed('two', { github })] });
+    const checks = [];
+    h.session.checkGitHub = async repo => { checks.push(repo); return { repo, sha: 'new' }; };
+    h.action('check-update').click();
+    await settle();
+    assert.deepEqual(checks, [github.repo]);
+    assert.ok(h.action('preview-update'));
+    h.session.checkGitHub = async () => { throw new Error('offline'); };
+    h.action('check-update').click();
+    await settle();
+    assert.equal(h.action('preview-update'), null);
+    const gate = deferred();
+    h.session.checkGitHub = repo => { checks.push(repo); return gate.promise; };
+    h.action('check-all').click();
+    assert.equal(h.action('preview-github').disabled, true);
+    h.session.disposePanel();
+    gate.resolve({ ...github, sha: 'late' });
+    await settle();
+    assert.equal(checks.length, 2);
+    assert.equal(h.action('preview-update'), null);
+});
+
 test('chooser buttons directly open separate native ZIP, directory and multiple-file inputs', t => {
     const h = setup(t);
     for (const [action, input] of [['choose-zip', 'zip'], ['choose-folder', 'folder'], ['choose-files', 'files']]) {
@@ -93,10 +201,24 @@ test('chooser buttons directly open separate native ZIP, directory and multiple-
     assert.equal(h.input('folder').multiple, true);
     assert.equal(h.input('files').multiple, true);
     assert.equal(h.input('files').hasAttribute('webkitdirectory'), false);
-    assert.match(h.root.textContent, /ZIP，不用解压/);
-    assert.match(h.root.textContent, /确认后才执行代码/);
-    assert.match(h.root.textContent, /并不写入服务端目录/);
+    assert.match(h.root.textContent, /完整 ZIP 无需解压/);
+    assert.match(h.root.textContent, /确认安装后才执行代码/);
+    assert.match(h.root.textContent, /不写服务器目录/);
+    assert.equal(h.root.querySelector('[data-import-more]').open ?? false, false, 'secondary choices start collapsed');
+    assert.equal(h.root.open, true, 'the importer remains immediately available');
     assert.deepEqual(h.calls.install, []);
+});
+
+test('package details retain their expanded state while failures remain outside the disclosure', async t => {
+    const h = setup(t, { packages: [installed('compact')] });
+    const metadata = h.root.querySelector('[data-import-details="package:compact"]');
+    metadata.open = true;
+    h.manager.reload = async () => { throw new Error('runtime failed'); };
+    h.action('reload').click();
+    await settle();
+    assert.equal(h.root.querySelector('[data-import-details="package:compact"]').open, true);
+    assert.match(h.input('status').textContent, /runtime failed/);
+    assert.equal(h.input('status').parentNode, h.root, 'errors remain in the main panel');
 });
 
 for (const kind of ['zip', 'folder', 'files']) {

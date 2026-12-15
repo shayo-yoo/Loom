@@ -1,0 +1,18 @@
+{
+  "id": "TASK-20261214T085009621655Z-f796adb5",
+  "title": "更新后本地扩展恢复调查",
+  "goal": "核查存储和恢复路径，区分丢失与加载失败，提出可验证方案，不改业务代码",
+  "tags": [
+    "local-importer"
+  ],
+  "paths": [],
+  "status": "done",
+  "created": "2026-12-14T08:50:09.623277+00:00",
+  "updated": "2026-12-14T08:50:27.267102+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "a6213b08389919b89b7938cdbc70ec9004c3e26693b3805b3e5e711214e54300",
+  "summary_sha256": null
+}

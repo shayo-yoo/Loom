@@ -1,0 +1,42 @@
+{
+  "before": {
+    "pid": 10576,
+    "created": 1797253134872,
+    "legacyPreviewCount": 1,
+    "confirmed": "loom-loreflow",
+    "state": "active"
+  },
+  "after": {
+    "pid": 6640,
+    "origin": "http://127.0.0.1:5817",
+    "created": 1797253252404,
+    "db": [
+      [
+        "loom-local-importer-v1:[\"default-user\",\"1797251141747\"]",
+        [
+          "loom-loreflow"
+        ]
+      ],
+      [
+        "loom-local-importer-v1:[\"default-user\",\"1797251283762\"]",
+        []
+      ],
+      [
+        "loom-local-importer-v1:[\"default-user\"]",
+        [
+          "loom-loreflow"
+        ]
+      ]
+    ],
+    "locks": [
+      {
+        "clientId": "672A6EDE2DD7C944B1A9445E1B234535",
+        "mode": "exclusive",
+        "name": "loom-local-importer:[\"default-user\"]"
+      }
+    ],
+    "state": "active",
+    "version": "0.2.1",
+    "counts": "已安装 1 · 运行中 1 · 已停用 0 · 待重试 0"
+  }
+}

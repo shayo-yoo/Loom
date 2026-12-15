@@ -1,0 +1,23 @@
+{
+  "id": "TASK-20261215T162412622367Z-84d86c74",
+  "title": "合并导入器重启修复并紧凑化界面",
+  "goal": "核对用户0.2.1修复包与已有实现；验证ST后端重启后包恢复；优化紧凑UI并保持导入预览和管理行为；更新文档与证据",
+  "tags": [
+    "local-importer",
+    "UI",
+    "persistence"
+  ],
+  "paths": [
+    "extensions/local-importer",
+    "tests/browser/local-importer.mjs"
+  ],
+  "status": "done",
+  "created": "2026-12-15T16:24:12.625412+00:00",
+  "updated": "2026-12-15T18:19:24.069906+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "1d0052ea93a171320559f40cc35cd218f6c86611219a6f755822d21323ad242b",
+  "summary_sha256": null
+}

@@ -1,5 +1,17 @@
 # Change Log
 
+## [CHG-20261216-066](history/recent/CHG-20261216-066.md) — FIX / UI / TEST / DOCS
+
+核对并保留用户 0.2.1 重启修复；local-importer 0.2.2 收紧默认布局，更多导入/旧包恢复与详情按需展开，桌面 32px、窄屏/触屏 44px。
+
+## [CHG-20261214-065](history/recent/CHG-20261214-065.md) — FIX / DATA / TEST / DOCS
+
+local-importer 0.2.1 修复单用户 ST 重启后安装列表为空。旧库通过“查找旧安装包”逐项确认。Node 689/689，隔离 ST 真实重启通过，移动实机未测。
+
+## CHG-20261214-064 — local-importer 0.2.0
+
+安装和运行状态分列、重试、公开 GitHub 仓库安装及查更。[记录](history/recent/CHG-20261214-064.md)
+
 ## CHG-20261213-063 — 0.48.0 UI样式与HTML模板
 
 新增节点className/style、应用作用域CSS与可注册HTML模板，沿用既有组件复用和生命周期；补齐嵌套children、受控绑定、输入法草稿保护、事务回滚和生命周期清理。Node 670/670、隔离ST1.19.1 Chrome 425/425、TypeScript 6.0.3 strict检查均通过；真实OS输入法、Android原生窗口和非Chromium未验收。[指南](../guides/ui-styling.md) · [变更](history/recent/CHG-20261213-063.md) · [设计](decisions/ADR-20261213-006.md)。

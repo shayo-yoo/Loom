@@ -1,0 +1,13 @@
+Browser data target: C:\Users\34544\AppData\Local\Temp\loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527\data\default-user (run 0fa41edf9758)
+Launching headless Chrome against http://127.0.0.1:5819/
+FAIL  verification run  — Page evaluation failed: ReferenceError: Cannot access 'chat' before initialization
+    at Object.getContext (http://127.0.0.1:5819/scripts/st-context.js:118:9)
+    at <anonymous>:1:48
+    at <anonymous>:1:361
+
+0/1 checks passed
+Failed checks:
+  - verification run (Page evaluation failed: ReferenceError: Cannot access 'chat' before initialization
+    at Object.getContext (http://127.0.0.1:5819/scripts/st-context.js:118:9)
+    at <anonymous>:1:48
+    at <anonymous>:1:361)

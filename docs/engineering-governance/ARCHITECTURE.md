@@ -49,6 +49,12 @@ The UI state belongs to the app and is not persisted automatically. An extension
 
 21. UI has two mount targets: a self-owned element (the panel, the manager) or a **native slot** from the `slots.js` allowlist. A slot mount wraps a normal view in `.loom-slot`, is lazy when the container does not exist yet, replaces a previous mount for the same (extension, slot), and is an unregister cleanup so an extension cannot leave UI inside a host panel.
 
+## local-importer 0.2.2 紧凑界面
+
+- 用户 0.2.1 修复包已与本地源码核对一致；沿用 ADR-20261214-007 的单用户稳定键、独占锁和旧库逐项预览恢复，不改变数据所有权和 schema。
+- 紧凑界面仍由普通导入器拥有：默认 ZIP 快捷入口，更多导入方式/GitHub/旧包恢复按需展开，包概要与详情分开。依赖、权限、兼容与运行错误保留可见；展开状态只在面板会话内保留。桌面最小 32px，窄屏/触屏最小 44px。Core、Host 和共享 UI 接口保持。
+- 本轮实现与验证见 [CHG-20261216-066](history/recent/CHG-20261216-066.md)。
+
 ## 0.46.1 本地包兼容修复
 
 - 延续普通 local-importer 的来源管理与浏览器账户包库，无 Core/Host 业务改动或存储 schema 迁移；本体只同步修复版本，内置导入器版本 0.1.1。
@@ -72,7 +78,7 @@ The UI state belongs to the app and is not persisted automatically. An extension
 
 - 普通 bundled 扩展 local-importer 负责系统文件输入、ZIP/目录读取校验、预览、包存储、模块重定位和独立管理 UI。Core 仅同步版本号，不增加本地包业务；Loom UI 只新增通用 panel 槽，并修复同 ID 重载后 slot cleanup 的绑定标记。原 URL/脚本安装器及 Host 业务能力维持。
 - 浏览器原生 input[type=file]/webkitdirectory 提供用户主动选择；预览用 AST 分析而不执行模块。vendored Acorn 8.16.0 MIT 识别静态/循环/字面量动态 import、@loom/core 与字面量 new URL 资源，唯一命名空间的追加 import map 将包内引用指向本次 blob；不支持的地址形式明确拒绝。
-- 包保存到当前 origin/浏览器的 IndexedDB，按真实 /api/users/me 的 handle + created 隔离；事务 complete 后才算持久提交。所有规范文件路径与字节计算 SHA-256，排序不依赖语言，引用和文件路径统一 NFC。它不是宿主实体文件或跨设备包仓库。
+- 包保存到当前 origin/浏览器的 IndexedDB，使用真实 /api/users/me 身份。仅 ST 明确关闭账户时 default-user 使用稳定键，其他用 handle + created 隔离，Web Locks 使用相同键（ADR-20261214-007）；事务 complete 后才算持久提交。所有规范文件路径与字节计算 SHA-256，排序不依赖语言，引用和文件路径统一 NFC。它不是宿主实体文件或跨设备包仓库。
 - 同步 activate 创建异步 session，等待 UI 和面板就绪后获取账户独占 Web Lock，先加载启用包再按依赖启动。local-importer 停用立即失效会话，卸载自有运行代次并保留包/业务数据；重新启用恢复。关闭等待在途数据库写完成，不等待无法中止的 import/异步 factory；迟到注册只按唯一 entry 清理，不能卸较新同 ID 代次。
 - 更新校验后保存/启动候选，正常失败恢复旧字节与运行代次，保留 ID 对应的状态与授权；已提交 Host/顶层任意 JS 副作用不回滚。取消前已在途保存可能完成，下次恢复最终提交内容。删除包明确清理状态和授权；foreign/reserved ID、变更作者不能覆盖。
 - 本地包不混入 URL 记录，source 管理仍各自负责。外部 URL 安装补齐本地依赖后由用户点击本地包重新载入；原有 active 降级消费者健康恢复不重跑 activate。原安装器 rescan 尊重停用，但可能重试所有允许的非 active 失败来源。

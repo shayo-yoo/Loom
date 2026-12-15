@@ -1,8 +1,11 @@
 import * as core from '../../Loom%20Core/index.js';
 import { readZip, readDirectory } from './archive.js';
-import { openPackageStore } from './storage.js';
+import { openPackageStore, findLegacyPackages, previewLegacyPackage } from './storage.js';
+import { packageAccount } from './account.js';
 import { createPackageManager } from './manager.js';
 import { createImporterPanel } from './panel.js';
+
+import { resolveGitHub, downloadGitHub } from './github.js';
 
 let current = null;
 const COMPONENT = 'local-importer-panel';
@@ -21,8 +24,13 @@ async function accountScope(session) {
     assertLive(session);
     if (!response.ok) throw new Error('无法识别当前酒馆账户，已停止本地包恢复。');
     const user = await response.json(); assertLive(session);
-    if (typeof user.handle !== 'string' || !user.handle.trim() || !(typeof user.created === 'number' || typeof user.created === 'string')) throw new Error('酒馆未提供可用的账户标识，未打开共享包库。');
-    return JSON.stringify([user.handle, String(user.created)]);
+    let accountsEnabled;
+    if (user?.handle === 'default-user') {
+        const host = await import('/scripts/user.js');
+        assertLive(session);
+        accountsEnabled = host.accountsEnabled;
+    }
+    return packageAccount(user, accountsEnabled);
 }
 async function runSession(session) {
     try {
@@ -35,7 +43,7 @@ async function runSession(session) {
             await delay(session, 100);
         }
         if (!view) throw new Error('Loom 面板尚未就绪，请重新启用本地扩展导入。');
-        const scope = await accountScope(session);
+        const { scope, single } = await accountScope(session);
         assertLive(session);
         if (!navigator.locks?.request) throw new Error('此浏览器不支持账户包管理锁，请更新浏览器后重试。');
         // A whole-session account lock avoids stale package lists in other tabs.
@@ -47,6 +55,10 @@ async function runSession(session) {
             if (session.signal.aborted) { store.close(); throw stopped(); }
             const manager = createPackageManager({ core, store, rescan: () => globalThis.LoomUI.rescanExtensions(), onChange: () => session.render?.() });
             session.manager = manager;
+            if (single) {
+                session.findLegacy = () => findLegacyPackages(session.signal);
+                session.previewLegacy = item => previewLegacyPackage(item, manager);
+            }
             try {
                 await Promise.race([manager.ready, new Promise((_, reject) => {
                     if (session.signal.aborted) { reject(stopped()); return; }
@@ -84,6 +96,19 @@ export default {
         session.previewZip = async file => { assertLive(session); const files = await readZip(file); assertLive(session); return session.manager.preview(files); };
         session.previewDirectory = async files => { assertLive(session); const data = await readDirectory(files); assertLive(session); return session.manager.preview(data); };
         session.previewFiles = async files => { assertLive(session); const data = await readDirectory(files, { mode: 'files' }); assertLive(session); return session.manager.preview(data); };
+        session.checkGitHub = async repo => {
+            assertLive(session);
+            const source = await resolveGitHub(repo, session.signal);
+            assertLive(session);
+            return source;
+        };
+        session.previewGitHub = async (input, expectedId) => {
+            assertLive(session);
+            const source = typeof input === 'string' ? await session.checkGitHub(input) : input;
+            const files = await downloadGitHub(source, session.signal);
+            assertLive(session);
+            return session.manager.preview(files, source, expectedId);
+        };
         const registered = ui.listComponents(id).some(component => component.id === COMPONENT);
         if (!registered) ui.registerComponent(id, { id: COMPONENT, name: '本地扩展导入面板', props: {}, mount: () => createImporterPanel(current), unmount: () => current?.disposePanel?.() });
         core.addCleanup(id, () => stop(session));

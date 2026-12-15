@@ -1,0 +1,514 @@
+{
+  "run": "e65a40ecb3",
+  "ids": [
+    "verify-restart-active-e65a40ecb3",
+    "verify-restart-disabled-e65a40ecb3"
+  ],
+  "legacyScope": "[\"default-user\",\"1234567890123\"]",
+  "checks": [
+    {
+      "name": "dedicated isolated initial service is listening",
+      "ok": true,
+      "detail": {
+        "pid": 22996
+      }
+    },
+    {
+      "name": "single-user authenticated scope is stable form",
+      "ok": true,
+      "detail": {
+        "created": 1797357369028,
+        "handle": "default-user",
+        "accountsEnabled": false,
+        "single": true,
+        "scope": "[\"default-user\"]"
+      }
+    },
+    {
+      "name": "fresh profile starts without fixture packages",
+      "ok": true
+    },
+    {
+      "name": "real root-files change previews without executing",
+      "ok": true
+    },
+    {
+      "name": "confirmed new package activates",
+      "ok": true
+    },
+    {
+      "name": "legacy discovery leaves package uninstalled",
+      "ok": true
+    },
+    {
+      "name": "legacy preview requires confirmation and preserves disabled choice",
+      "ok": true
+    },
+    {
+      "name": "restored legacy package stays disabled and bytes verified",
+      "ok": true,
+      "detail": {
+        "records": [
+          {
+            "id": "verify-restart-active-e65a40ecb3",
+            "enabled": true,
+            "storedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+            "computedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+            "byteLength": 395,
+            "files": [
+              {
+                "path": "index.js",
+                "length": 206
+              },
+              {
+                "path": "manifest.json",
+                "length": 189
+              }
+            ]
+          },
+          {
+            "id": "verify-restart-disabled-e65a40ecb3",
+            "enabled": false,
+            "storedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+            "computedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+            "byteLength": 400,
+            "files": [
+              {
+                "path": "index.js",
+                "length": 206
+              },
+              {
+                "path": "manifest.json",
+                "length": 194
+              }
+            ]
+          }
+        ],
+        "activeState": "active",
+        "disabledState": null,
+        "capability": {
+          "success": true,
+          "data": "restart-ok"
+        },
+        "rows": [
+          {
+            "id": "verify-restart-active-e65a40ecb3",
+            "text": "后端重启验证 · 已启用 1.0.0已安装 · 运行中包详情verify-restart-active-e65a40ecb3 · 2 个文件停用重新载入移除（含数据）"
+          },
+          {
+            "id": "verify-restart-disabled-e65a40ecb3",
+            "text": "旧包恢复验证 · 保持停用 1.0.0已安装 · 已停用包详情verify-restart-disabled-e65a40ecb3 · 2 个文件启用重新载入移除（含数据）"
+          }
+        ],
+        "counts": "已安装 2 · 运行中 1 · 已停用 1 · 待重试 0",
+        "locks": [
+          {
+            "name": "loom-local-importer:[\"default-user\"]",
+            "mode": "exclusive"
+          }
+        ],
+        "databases": [
+          "SillyTavern_ChatCompletions",
+          "SillyTavern_TextCompletions",
+          "loom-local-importer-v1:[\"default-user\",\"1234567890123\"]",
+          "loom-local-importer-v1:[\"default-user\"]"
+        ]
+      }
+    },
+    {
+      "name": "new installed capability is usable",
+      "ok": true,
+      "detail": {
+        "success": true,
+        "data": "restart-ok"
+      }
+    },
+    {
+      "name": "compact mobile panel has no internal horizontal overflow",
+      "ok": true,
+      "detail": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "rect": {
+          "x": 18,
+          "y": 212,
+          "width": 343,
+          "height": 602
+        },
+        "clientWidth": 341,
+        "scrollWidth": 341,
+        "moreOpen": false,
+        "buttons": [
+          {
+            "height": 44,
+            "text": "选择 ZIP（推荐）"
+          }
+        ]
+      }
+    },
+    {
+      "name": "exclusive lock uses stable account scope",
+      "ok": true,
+      "detail": [
+        {
+          "name": "loom-local-importer:[\"default-user\"]",
+          "mode": "exclusive"
+        }
+      ]
+    },
+    {
+      "name": "old dedicated listener stops",
+      "ok": true
+    },
+    {
+      "name": "dedicated backend PID changes",
+      "ok": true,
+      "detail": {
+        "before": 22996,
+        "after": 15704
+      }
+    },
+    {
+      "name": "backend restart changes single-user created timestamp",
+      "ok": true,
+      "detail": {
+        "before": 1797357369028,
+        "after": 1797357400832
+      }
+    },
+    {
+      "name": "single-user scope remains unchanged",
+      "ok": true,
+      "detail": "[\"default-user\"]"
+    },
+    {
+      "name": "both package records and exact byte fingerprints survive backend restart",
+      "ok": true,
+      "detail": {
+        "before": [
+          {
+            "id": "verify-restart-active-e65a40ecb3",
+            "enabled": true,
+            "storedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+            "computedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+            "byteLength": 395,
+            "files": [
+              {
+                "path": "index.js",
+                "length": 206
+              },
+              {
+                "path": "manifest.json",
+                "length": 189
+              }
+            ]
+          },
+          {
+            "id": "verify-restart-disabled-e65a40ecb3",
+            "enabled": false,
+            "storedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+            "computedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+            "byteLength": 400,
+            "files": [
+              {
+                "path": "index.js",
+                "length": 206
+              },
+              {
+                "path": "manifest.json",
+                "length": 194
+              }
+            ]
+          }
+        ],
+        "after": [
+          {
+            "id": "verify-restart-active-e65a40ecb3",
+            "enabled": true,
+            "storedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+            "computedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+            "byteLength": 395,
+            "files": [
+              {
+                "path": "index.js",
+                "length": 206
+              },
+              {
+                "path": "manifest.json",
+                "length": 189
+              }
+            ]
+          },
+          {
+            "id": "verify-restart-disabled-e65a40ecb3",
+            "enabled": false,
+            "storedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+            "computedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+            "byteLength": 400,
+            "files": [
+              {
+                "path": "index.js",
+                "length": 206
+              },
+              {
+                "path": "manifest.json",
+                "length": 194
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "enabled package auto-restores and capability executes",
+      "ok": true,
+      "detail": {
+        "success": true,
+        "data": "restart-ok"
+      }
+    },
+    {
+      "name": "restored disabled package remains inactive",
+      "ok": true,
+      "detail": {
+        "id": "verify-restart-disabled-e65a40ecb3",
+        "text": "旧包恢复验证 · 保持停用 1.0.0已安装 · 已停用包详情verify-restart-disabled-e65a40ecb3 · 2 个文件启用重新载入移除（含数据）"
+      }
+    },
+    {
+      "name": "legacy source is retained",
+      "ok": true,
+      "detail": [
+        "SillyTavern_ChatCompletions",
+        "SillyTavern_TextCompletions",
+        "loom-local-importer-v1:[\"default-user\",\"1234567890123\"]",
+        "loom-local-importer-v1:[\"default-user\"]"
+      ]
+    },
+    {
+      "name": "only owned current fixtures were removed",
+      "ok": true,
+      "detail": [
+        null,
+        null
+      ]
+    }
+  ],
+  "startedAt": "2026-12-15T17:56:34.347Z",
+  "profile": "C:\\Users\\34544\\AppData\\Local\\Temp\\loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527\\restart-066-chrome-bdc8J3",
+  "legacySeed": {
+    "id": "verify-restart-disabled-e65a40ecb3",
+    "contentHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+    "enabled": false,
+    "byteLength": 400
+  },
+  "before": {
+    "pid": 22996,
+    "account": {
+      "created": 1797357369028,
+      "handle": "default-user",
+      "accountsEnabled": false,
+      "single": true,
+      "scope": "[\"default-user\"]"
+    },
+    "records": [
+      {
+        "id": "verify-restart-active-e65a40ecb3",
+        "enabled": true,
+        "storedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+        "computedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+        "byteLength": 395,
+        "files": [
+          {
+            "path": "index.js",
+            "length": 206
+          },
+          {
+            "path": "manifest.json",
+            "length": 189
+          }
+        ]
+      },
+      {
+        "id": "verify-restart-disabled-e65a40ecb3",
+        "enabled": false,
+        "storedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+        "computedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+        "byteLength": 400,
+        "files": [
+          {
+            "path": "index.js",
+            "length": 206
+          },
+          {
+            "path": "manifest.json",
+            "length": 194
+          }
+        ]
+      }
+    ],
+    "activeState": "active",
+    "disabledState": null,
+    "capability": {
+      "success": true,
+      "data": "restart-ok"
+    },
+    "rows": [
+      {
+        "id": "verify-restart-active-e65a40ecb3",
+        "text": "后端重启验证 · 已启用 1.0.0已安装 · 运行中包详情verify-restart-active-e65a40ecb3 · 2 个文件停用重新载入移除（含数据）"
+      },
+      {
+        "id": "verify-restart-disabled-e65a40ecb3",
+        "text": "旧包恢复验证 · 保持停用 1.0.0已安装 · 已停用包详情verify-restart-disabled-e65a40ecb3 · 2 个文件启用重新载入移除（含数据）"
+      }
+    ],
+    "counts": "已安装 2 · 运行中 1 · 已停用 1 · 待重试 0",
+    "locks": [
+      {
+        "name": "loom-local-importer:[\"default-user\"]",
+        "mode": "exclusive"
+      }
+    ],
+    "databases": [
+      "SillyTavern_ChatCompletions",
+      "SillyTavern_TextCompletions",
+      "loom-local-importer-v1:[\"default-user\",\"1234567890123\"]",
+      "loom-local-importer-v1:[\"default-user\"]"
+    ]
+  },
+  "desktop": {
+    "file": "E:\\DSH\\Loom\\docs\\engineering-governance\\reviews\\evidence\\VERIFY-20261216-066-importer-desktop.png",
+    "metrics": {
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "rect": {
+        "x": 858,
+        "y": 435,
+        "width": 393,
+        "height": 435
+      },
+      "clientWidth": 391,
+      "scrollWidth": 391,
+      "moreOpen": false,
+      "buttons": [
+        {
+          "height": 32,
+          "text": "选择 ZIP（推荐）"
+        }
+      ]
+    }
+  },
+  "mobile": {
+    "file": "E:\\DSH\\Loom\\docs\\engineering-governance\\reviews\\evidence\\VERIFY-20261216-066-importer-mobile390.png",
+    "metrics": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "rect": {
+        "x": 18,
+        "y": 212,
+        "width": 343,
+        "height": 602
+      },
+      "clientWidth": 341,
+      "scrollWidth": 341,
+      "moreOpen": false,
+      "buttons": [
+        {
+          "height": 44,
+          "text": "选择 ZIP（推荐）"
+        }
+      ]
+    }
+  },
+  "restartWrapper": 22292,
+  "after": {
+    "pid": 15704,
+    "account": {
+      "created": 1797357400832,
+      "handle": "default-user",
+      "accountsEnabled": false,
+      "single": true,
+      "scope": "[\"default-user\"]"
+    },
+    "records": [
+      {
+        "id": "verify-restart-active-e65a40ecb3",
+        "enabled": true,
+        "storedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+        "computedHash": "sha256:45f120c41e09071864aad49bcf0073f799d12e28ad66ae83c6aa5cee2e64088d",
+        "byteLength": 395,
+        "files": [
+          {
+            "path": "index.js",
+            "length": 206
+          },
+          {
+            "path": "manifest.json",
+            "length": 189
+          }
+        ]
+      },
+      {
+        "id": "verify-restart-disabled-e65a40ecb3",
+        "enabled": false,
+        "storedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+        "computedHash": "sha256:7045895af4cf6e6534a70a14ec06742d8f6c0824670336d31efa3b9adb7dbe0f",
+        "byteLength": 400,
+        "files": [
+          {
+            "path": "index.js",
+            "length": 206
+          },
+          {
+            "path": "manifest.json",
+            "length": 194
+          }
+        ]
+      }
+    ],
+    "activeState": "active",
+    "disabledState": null,
+    "capability": {
+      "success": true,
+      "data": "restart-ok"
+    },
+    "rows": [
+      {
+        "id": "verify-restart-active-e65a40ecb3",
+        "text": "后端重启验证 · 已启用 1.0.0已安装 · 运行中包详情verify-restart-active-e65a40ecb3 · 2 个文件停用重新载入移除（含数据）"
+      },
+      {
+        "id": "verify-restart-disabled-e65a40ecb3",
+        "text": "旧包恢复验证 · 保持停用 1.0.0已安装 · 已停用包详情verify-restart-disabled-e65a40ecb3 · 2 个文件启用重新载入移除（含数据）"
+      }
+    ],
+    "counts": "已安装 2 · 运行中 1 · 已停用 1 · 待重试 0",
+    "locks": [
+      {
+        "name": "loom-local-importer:[\"default-user\"]",
+        "mode": "exclusive"
+      }
+    ],
+    "databases": [
+      "SillyTavern_ChatCompletions",
+      "SillyTavern_TextCompletions",
+      "loom-local-importer-v1:[\"default-user\",\"1234567890123\"]",
+      "loom-local-importer-v1:[\"default-user\"]"
+    ]
+  },
+  "cleaned": true,
+  "errors": [
+    "Error saving settings: TypeError: Failed to fetch\n    at saveSettings (http://127.0.0.1:5819/script.js:8103:30)"
+  ],
+  "finishedAt": "2026-12-15T17:56:47.568Z",
+  "success": true,
+  "stoppedPid": 15704,
+  "listenerAfterCleanup": null
+}

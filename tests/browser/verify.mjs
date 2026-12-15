@@ -279,7 +279,10 @@ async function waitForHostReady(cdp, label = 'SillyTavern init') {
         .find(element => getComputedStyle(element).display !== 'none' && element.getBoundingClientRect().height > 0);
         const loader = document.querySelector('#loader, .loader');
         const loaderVisible = loader ? getComputedStyle(loader).display !== 'none' && loader.getBoundingClientRect().height > 0 : false;
-        return !popup && !loaderVisible;`, INIT_TIMEOUT_MS, label);
+        // Loom loads early; an absent overlay alone can precede ST module init.
+        // A thrown TDZ here is retried by waitFor until the host is usable.
+        return window.LoomUI?.isReady?.() === true && Boolean(window.Loom?.getRuntimeInfo)
+            && Array.isArray(window.SillyTavern?.getContext?.()?.chat) && !popup && !loaderVisible;`, INIT_TIMEOUT_MS, label);
 }
 
 async function probeRuntime(cdp) {

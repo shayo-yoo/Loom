@@ -1,0 +1,20 @@
+{
+  "id": "TASK-20261214T124300637598Z-80ba8aeb",
+  "title": "修复单用户酒馆重启后本地包消失",
+  "goal": "稳定单用户包库和锁，保持多用户隔离，旧库只读确认恢复，Node及隔离ST进程重启验收，不碰日常配置",
+  "tags": [
+    "local-importer"
+  ],
+  "paths": [
+    "extensions/local-importer"
+  ],
+  "status": "done",
+  "created": "2026-12-14T12:43:00.639599+00:00",
+  "updated": "2026-12-14T13:11:05.379689+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "888483c31fb3854c37c4b6dfcea975aa1868e0cc75d1932a056b6f72a7672497",
+  "summary_sha256": null
+}

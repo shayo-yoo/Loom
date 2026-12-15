@@ -1,0 +1,18 @@
+{
+  "id": "TASK-20261214T101629958202Z-bb33ae48",
+  "title": "本地安装状态与 GitHub 更新",
+  "goal": "接续 f796adb5，区分安装与运行、支持公开仓库确认安装及提交查更、验证旧记录和回退",
+  "tags": [
+    "local-importer"
+  ],
+  "paths": [],
+  "status": "done",
+  "created": "2026-12-14T10:16:29.959841+00:00",
+  "updated": "2026-12-14T10:20:28.075916+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "28ef8a13f201e7b4ee1be2721fed75c93a3a2e311968d8660a62ce09deb6370b",
+  "summary_sha256": null
+}

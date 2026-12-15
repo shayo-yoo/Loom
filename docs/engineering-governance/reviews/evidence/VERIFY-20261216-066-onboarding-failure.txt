@@ -1,0 +1,7 @@
+Browser data target: C:\Users\34544\AppData\Local\Temp\loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527\data\default-user (run 2436901b102d)
+Launching headless Chrome against http://127.0.0.1:5819/
+FAIL  verification run  — Timed out waiting for: SillyTavern init
+
+0/1 checks passed
+Failed checks:
+  - verification run (Timed out waiting for: SillyTavern init)

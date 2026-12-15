@@ -211,6 +211,18 @@ afterEach(async () => {
     sessions.clear(); ownerIds.clear(); globals.clear(); gates.clear();
 });
 
+test('confirmed recovery preserves disabled state without executing the package', async () => {
+    const f = fixture();
+    const h = harness({ probe: f.probe });
+    try {
+        const preview = await h.manager.preview(f.files('disabled-legacy'));
+        await h.manager.install({ ...preview, restoreDisabled: true });
+        assert.equal(h.manager.list()[0].state, 'disabled');
+        assert.equal(h.imports.length, 0);
+        assert.equal((await h.store.get(preview.pkg.manifest.id)).enabled, false);
+    } finally { await h.manager.close(); }
+});
+
 test('restore loads every enabled package before dependency-ordered activation and leaves disabled bytes unexecuted', async () => {
     const f = fixture();
     const providerFiles = f.files('provider');
@@ -336,6 +348,53 @@ test('identical content is a no-op while same-author different bytes are preview
     assert.equal(h.store.snapshot(h.id).manifest.version, '2.0.0');
     assertBusiness(h.id);
     await assertVersion(h.id, '2.0.0');
+});
+
+const gitSource = { repo: 'loom/example', sha: 'a'.repeat(40) };
+
+test('tracking identical local bytes persists across restart without re-execution and rejects stale previews', async () => {
+    const h = await installed();
+    const track = await h.manager.preview(h.files, gitSource);
+    const stale = await h.manager.preview(fixtureFilesUpdate(h, '2.0.0'));
+    assert.equal(track.action, 'track');
+    assert.equal(h.manager.list()[0].github, null);
+    assert.equal((await h.manager.install(track)).tracked, true);
+    assert.equal(h.imports.length, 1);
+    await assert.rejects(h.manager.install(stale), withCode('STALE_PREVIEW'));
+    const saved = h.store.snapshot(h.id);
+    await h.manager.close();
+    const restored = harness({ saved: [saved], probe: h.probe });
+    await restored.manager.ready;
+    assert.deepEqual(restored.manager.list()[0].github, gitSource);
+    assert.equal(restored.manager.list()[0].state, 'active');
+});
+
+test('GitHub updates check ID and repo, retain disabled state and detach on local replacement', async () => {
+    const h = await installed();
+    await h.manager.install(await h.manager.preview(h.files, gitSource));
+    await h.manager.setEnabled(h.id, false);
+    const next = { ...gitSource, sha: 'b'.repeat(40) };
+    const files = fixtureFilesUpdate(h, '2.0.0');
+    await assert.rejects(h.manager.preview(files, next, 'different'), withCode('SOURCE_MISMATCH'));
+    await assert.rejects(h.manager.preview(files, { ...next, repo: 'other/example' }, h.id), withCode('SOURCE_MISMATCH'));
+    await h.manager.install(await h.manager.preview(files, next, h.id));
+    assert.deepEqual(h.store.snapshot(h.id).github, next);
+    assert.equal(h.manager.list()[0].state, 'disabled');
+    await h.manager.install(await h.manager.preview(h.files));
+    assert.equal(h.manager.list()[0].github, null);
+    assert.equal(h.imports.length, 1);
+});
+
+test('failed GitHub activation restores the previous commit and files', async () => {
+    const h = await installed();
+    await h.manager.install(await h.manager.preview(h.files, gitSource));
+    const before = h.store.snapshot(h.id);
+    const bad = fixtureFilesUpdate(h, '2.0.0', 'export default { activate() { throw new Error("failed update"); } };');
+    const preview = await h.manager.preview(bad, { ...gitSource, sha: 'c'.repeat(40) }, h.id);
+    await assert.rejects(h.manager.install(preview), /failed update/);
+    assert.deepEqual(h.store.snapshot(h.id), before);
+    assert.deepEqual(h.manager.list()[0].github, gitSource);
+    assert.equal(h.manager.list()[0].state, 'active');
 });
 
 function fixtureFilesUpdate(h, version, source) {

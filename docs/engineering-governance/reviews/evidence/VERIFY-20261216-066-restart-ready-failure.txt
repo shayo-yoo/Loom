@@ -1,0 +1,21 @@
+PASS dedicated isolated initial service is listening {"pid":9332}
+PASS single-user authenticated scope is stable form {"created":1797357105990,"handle":"default-user","accountsEnabled":false,"single":true,"scope":"[\"default-user\"]"}
+PASS fresh profile starts without fixture packages ""
+PASS real root-files change previews without executing ""
+PASS confirmed new package activates ""
+PASS legacy discovery leaves package uninstalled ""
+PASS legacy preview requires confirmation and preserves disabled choice ""
+PASS restored legacy package stays disabled and bytes verified {"records":[{"id":"verify-restart-active-2092edbcdd","enabled":true,"storedHash":"sha256:505d07f0ec464cdbb0c9b77c486b8d473a3d1e61b8c2fff77d55bbde8a7d6dfc","computedHash":"sha256:505d07f0ec464cdbb0c9b77c486b8d473a3d1e61b8c2fff77d55bbde8a7d6dfc","byteLength":395,"files":[{"path":"index.js","length":206},{"path":"manifest.json","length":189}]},{"id":"verify-restart-disabled-2092edbcdd","enabled":false,"storedHash":"sha256:bc704aa82ac301f10c860dc39b3e182d89a1c6ea15bc807ea1b841f19b106b9b","computedHash":"sha256:bc704aa82ac301f10c860dc39b3e182d89a1c6ea15bc807ea1b841f19b106b9b","byteLength":400,"files":[{"path":"index.js","length":206},{"path":"manifest.json","length":194}]}],"activeState":"active","disabledState":null,"capability":{"success":true,"data":"restart-ok"},"rows":[{"id":"verify-restart-active-2092edbcdd","text":"后端重启验证 · 已启用 1.0.0已安装 · 运行中包详情verify-restart-active-2092edbcdd · 2 个文件停用重新载入移除（含数据）"},{"id":"verify-restart-disabled-2092edbcdd","text":"旧包恢复验证 · 保持停用 1.0.0已安装 · 已停用包详情verify-restart-disabled-2092edbcdd · 2 个文件启用重新载入移除（含数据）"}],"counts":"已安装 2 · 运行中 1 · 已停用 1 · 待重试 0","locks":[{"name":"loom-local-importer:[\"default-user\"]","mode":"exclusive"}],"databases":["SillyTavern_ChatCompletions","SillyTavern_TextCompletions","loom-local-importer-v1:[\"default-user\",\"1234567890123\"]","loom-local-importer-v1:[\"default-user\"]"]}
+PASS new installed capability is usable {"success":true,"data":"restart-ok"}
+PASS compact mobile panel has no internal horizontal overflow {"viewport":{"width":390,"height":844},"rect":{"x":18,"y":212,"width":343,"height":602},"clientWidth":341,"scrollWidth":341,"moreOpen":false,"buttons":[{"height":44,"text":"选择 ZIP（推荐）"}]}
+PASS exclusive lock uses stable account scope [{"name":"loom-local-importer:[\"default-user\"]","mode":"exclusive"}]
+PASS old dedicated listener stops ""
+PASS dedicated backend PID changes {"before":9332,"after":7500}
+Error: TypeError: Cannot read properties of undefined (reading 'listPermissionRequests')
+    at <anonymous>:1:44
+    at <anonymous>:1:142
+    at <anonymous>:1:154
+    at page (file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:22:206)
+    at async ready (file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:26:197)
+    at async file:///C:/Users/34544/AppData/Local/Temp/loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527/restart-066.mjs:80:47
+RESULT {"success":false,"before":{"created":1797357105990,"handle":"default-user","accountsEnabled":false,"single":true,"scope":"[\"default-user\"]"},"firstPid":9332,"restartedPid":7500,"stoppedPid":7500,"desktop":"E:\\DSH\\Loom\\docs\\engineering-governance\\reviews\\evidence\\VERIFY-20261216-066-importer-desktop.png","mobile":"E:\\DSH\\Loom\\docs\\engineering-governance\\reviews\\evidence\\VERIFY-20261216-066-importer-mobile390.png","evidence":"C:\\Users\\34544\\AppData\\Local\\Temp\\loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527\\restart-066-result.json"}

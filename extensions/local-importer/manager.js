@@ -1,6 +1,15 @@
 import { normalizePackage } from './archive.js';
 import { analyzePackage, fingerprintPackage, materializePackage } from './modules.js';
 
+import { normalizeGitHubRepo } from './github.js';
+
+function sourceOf(value) {
+    if (typeof value?.sha !== 'string' || !/^[a-f0-9]{40}$/.test(value.sha)) return null;
+    try { return Object.freeze({ repo: normalizeGitHubRepo(value.repo), sha: value.sha }); }
+    catch { return null; } // An unreadable optional source must not prevent offline restore.
+}
+const sameSource = (a, b) => a?.repo === b?.repo && a?.sha === b?.sha;
+
 function issue(message, code = 'LOCAL_IMPORT_FAILED') { return Object.assign(new Error(message), { code }); }
 const sameIdentity = (a, b) => a.id === b.id && (a.author ?? null) === (b.author ?? null);
 
@@ -117,14 +126,35 @@ export function createPackageManager({ core, store, rescan = async () => {}, onC
         get restoring() { return restoring; },
         get warning() { return warning; },
         list() {
-            return [...records.values()].map(record => ({ id: record.id, name: record.manifest.name, version: record.manifest.version, author: record.manifest.author ?? null, enabled: record.enabled, contentHash: record.contentHash, byteLength: record.byteLength, fileCount: record.files.length, state: state(record.id)?.state ?? (record.enabled ? 'unavailable' : 'disabled'), error: errors.get(record.id) ?? state(record.id)?.error?.message ?? null }));
+            return [...records.values()].map(record => {
+                const { id, manifest, enabled, contentHash, byteLength } = record;
+                const runtime = enabled && owns(attempts.get(id)) ? state(id) : null;
+                return {
+                    id, name: manifest.name, version: manifest.version, author: manifest.author ?? null,
+                    enabled, contentHash, byteLength, fileCount: record.files.length, github: sourceOf(record.github),
+                    state: runtime?.state ?? (enabled ? 'unavailable' : 'disabled'),
+                    errorCode: runtime?.error?.code ?? null,
+                    error: enabled ? errors.get(id) ?? runtime?.error?.message ?? null : null,
+                };
+            });
         },
-        async preview(files) {
+        async preview(files, source, expectedId) {
             await ready; live();
             const prepared = await prepare(files);
             const old = await store.get(prepared.pkg.manifest.id); live();
             checkConflict(prepared.pkg.manifest, old);
-            return { ...prepared, action: !old ? 'install' : old.contentHash === prepared.contentHash ? 'identical' : 'update', previousVersion: old?.manifest.version ?? null };
+            const github = sourceOf(source);
+            if (source && !github) throw issue('GitHub 来源无效。', 'INVALID_SOURCE');
+            const previousGitHub = sourceOf(old?.github);
+            if (expectedId && (expectedId !== old?.id || !github || github.repo !== previousGitHub?.repo)) {
+                throw issue('更新包 ID 或来源与已安装扩展不一致。', 'SOURCE_MISMATCH');
+            }
+            let action = old ? 'update' : 'install';
+            if (old?.contentHash === prepared.contentHash) {
+                action = github && !sameSource(previousGitHub, github) ? 'track' : 'identical';
+            }
+            return Object.freeze({ ...prepared, action, github, previousGitHub,
+                previousHash: old?.contentHash, previousVersion: old?.manifest.version ?? null });
         },
         install(preview) {
             return queue(async () => {
@@ -133,9 +163,19 @@ export function createPackageManager({ core, store, rescan = async () => {}, onC
                 if (prepared.contentHash !== preview.contentHash) throw issue('预览后的包已改变，请重新选择。', 'CONTENT_CHANGED');
                 const old = await store.get(prepared.pkg.manifest.id); live();
                 checkConflict(prepared.pkg.manifest, old);
-                if (old?.contentHash === prepared.contentHash) return { id: old.id, identical: true };
+                const github = preview.github;
+                if (old?.contentHash !== preview.previousHash || !sameSource(sourceOf(old?.github), preview.previousGitHub)) {
+                    throw issue('安装记录已改变，请重新预览。', 'STALE_PREVIEW');
+                }
+                if (old?.contentHash === prepared.contentHash) {
+                    if (!github || sameSource(old.github, github)) return { id: old.id, identical: true };
+                    const tracked = { ...old, github, updatedAt: Date.now() };
+                    await persist('put', tracked); live(); records.set(old.id, tracked);
+                    return { id: old.id, tracked: true };
+                }
                 const now = Date.now();
-                const record = { schemaVersion: 1, id: prepared.pkg.manifest.id, manifest: prepared.pkg.manifest, files: prepared.pkg.files, byteLength: prepared.pkg.byteLength, contentHash: prepared.contentHash, enabled: old?.enabled ?? true, installedAt: old?.installedAt ?? now, updatedAt: now };
+                const record = { schemaVersion: 1, id: prepared.pkg.manifest.id, manifest: prepared.pkg.manifest, files: prepared.pkg.files, byteLength: prepared.pkg.byteLength, contentHash: prepared.contentHash, enabled: old?.enabled ?? !preview.restoreDisabled, installedAt: old?.installedAt ?? now, updatedAt: now };
+                if (github) record.github = github;
                 let committed = false;
                 drop(attempts.get(record.id));
                 try {

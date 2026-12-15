@@ -302,12 +302,17 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
     }
     async function setFiles(kind, files) {
+        if (kind !== 'zip') await expandImportOptions();
         await click(`${PANEL} [data-action="choose-${kind}"]`);
         const { root } = await cdp.send('DOM.getDocument', {});
         const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId,
             selector: `${PANEL} input[data-local-import="${kind}"]` });
         if (!nodeId) throw new Error('Native file input not found: ' + kind);
         await cdp.send('DOM.setFileInputFiles', { nodeId, files });
+    }
+    async function expandImportOptions() {
+        const closed = await page(selector => !document.querySelector(selector)?.open, `${PANEL} [data-import-more]`);
+        if (closed) await click(`${PANEL} [data-import-more] > summary`);
     }
     async function panel() {
         return page(({ selector, marker }) => {
@@ -354,6 +359,9 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
             return { width: innerWidth, left: bounds.left, right: bounds.right,
                 clientWidth: root.clientWidth, scrollWidth: root.scrollWidth,
                 bodyClient: body?.clientWidth, bodyScroll: body?.scrollWidth,
+                disclosures: [...root.querySelectorAll('summary')].map(summary => ({
+                    height: summary.getBoundingClientRect().height, text: summary.textContent,
+                })),
                 targets: [...root.querySelectorAll('[data-action^="choose-"]')].map(button => {
                     const rect = button.getBoundingClientRect();
                     return { action: button.dataset.action, width: rect.width, height: rect.height,
@@ -426,7 +434,9 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
             for (const kind of ['zip', 'folder', 'files']) root.querySelector(`[data-local-import="${kind}"]`)
                 .addEventListener('change', event => globalThis[probe].events.push({ kind, trusted: event.isTrusted,
                     count: event.target.files.length, relative: [...event.target.files].map(file => file.webkitRelativePath) }));
-            return { scope: JSON.stringify([user.handle, String(user.created)]),
+            const { accountsEnabled } = await import('/scripts/user.js');
+            const single = accountsEnabled === false && user.handle === 'default-user';
+            return { scope: JSON.stringify(single ? [user.handle] : [user.handle, String(user.created)]),
                 collision: ids.some(id => window.Loom.getExtensionState(id)
                     || [...root.querySelectorAll('[data-package-id]')].some(row => row.dataset.packageId === id)),
                 indexed: (await (await fetch('/scripts/extensions/third-party/Loom/extensions/index.json')).json())
@@ -448,6 +458,15 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
             && /manifest\.json/i.test(initial.hint) && /入口/.test(initial.hint) && /ZIP/i.test(initial.hint), initial);
         if (!check('run-owned package IDs do not collide with existing sources', !initial.collision)) return { checks, directorySelection, missingDirectorySelection, deniedPermissions };
         owned = true;
+        const compact = await page(selector => {
+            const root = document.querySelector(selector);
+            const more = root.querySelector('[data-import-more]');
+            const zip = root.querySelector('[data-action="choose-zip"]');
+            return { moreOpen: more?.open, zipHeight: zip.getBoundingClientRect().height,
+                height: root.getBoundingClientRect().height, width: innerWidth };
+        }, PANEL);
+        check('import options start collapsed while the ZIP shortcut stays compact on desktop', compact.moreOpen === false
+            && compact.zipHeight >= 32 && compact.zipHeight <= 44 && compact.height < 420, compact);
         await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
         interception = true;
 
@@ -460,13 +479,15 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
         metricsChanged = true;
         await cdp.waitFor('return innerWidth === 390;', 5000, '390px importer viewport applied');
+        await expandImportOptions();
         const mobilePickers = await mobileLayout();
         check('390px importer fits the viewport and all three chooser targets are at least 44px', mobilePickers.width === 390
             && mobilePickers.left >= 0 && mobilePickers.right <= 391
             && mobilePickers.scrollWidth <= mobilePickers.clientWidth + 1
             && mobilePickers.bodyScroll <= mobilePickers.bodyClient + 1
             && mobilePickers.targets.length === 3 && mobilePickers.targets.every(target => !target.disabled
-                && target.width >= 44 && target.height >= 44 && target.left >= 0 && target.right <= 391), mobilePickers);
+                && target.width >= 44 && target.height >= 44 && target.left >= 0 && target.right <= 391)
+            && mobilePickers.disclosures.every(summary => summary.height >= 44), mobilePickers);
         const preview = await selectZip(archives.v1);
         check('wrapped deflated ZIP previews manifest, files and fingerprint without executing', !preview.error && preview.install
             && preview.preview.includes(B) && preview.preview.includes('helpers/cycle.js')

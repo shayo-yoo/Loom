@@ -121,11 +121,11 @@ function packageStore(database) {
 
 /**
  * Open a v1 IndexedDB package store for one user scope. Scope should be built
- * from the actual /api/users/me handle and account creation value, never a
+ * by packageAccount using the authenticated profile and host mode, never a
  * shared fallback. Missing get() returns undefined; put()/remove() return void.
  * close() rejects new operations while already-started transactions may finish.
  */
-export async function openPackageStore({ scope, indexedDB = globalThis.indexedDB } = {}) {
+export async function openPackageStore({ scope, existingOnly = false, indexedDB = globalThis.indexedDB } = {}) {
     if (typeof scope !== 'string' || scope.trim() === '') {
         throw storageError('INVALID_SCOPE', 'A non-empty authenticated user scope is required for local packages.');
     }
@@ -149,7 +149,7 @@ export async function openPackageStore({ scope, indexedDB = globalThis.indexedDB
         request.onblocked = () => fail(storageError('STORAGE_BLOCKED',
             'Opening the local package database is blocked by another tab. Close other Loom tabs and try again.'));
         request.onupgradeneeded = () => {
-            if (settled) {
+            if (settled || existingOnly) {
                 // An already-rejected blocked request can become unblocked later.
                 // Do not leave a hidden connection or run a late schema upgrade.
                 try { request.transaction.abort(); } catch { /* Already finished. */ }
@@ -184,4 +184,47 @@ export async function openPackageStore({ scope, indexedDB = globalThis.indexedDB
             resolve(packageStore(database));
         };
     });
+}
+
+// Only canonical v1 default-user timestamp databases are candidates. Their
+// names cannot prove ownership. Never restore or run them on startup.
+function legacyScope(scope) {
+    return /^\["default-user","[0-9]{1,16}"\]$/.test(scope);
+}
+
+async function readLegacy(scope, read) {
+    if (!legacyScope(scope)) throw new Error('旧包库标识无效。');
+    const store = await openPackageStore({ scope, existingOnly: true });
+    try { return await read(store); } finally { store.close(); }
+}
+
+export async function findLegacyPackages(signal) {
+    if (!globalThis.indexedDB?.databases) throw new Error('浏览器不支持查找旧库，请重新选择原 ZIP。');
+    const prefix = DATABASE_PREFIX + ':';
+    const items = [];
+    let failed = 0;
+    for (const { name } of await indexedDB.databases()) {
+        signal.throwIfAborted();
+        if (!name?.startsWith(prefix)) continue;
+        const scope = name.slice(prefix.length);
+        if (!legacyScope(scope)) continue;
+        try {
+            const records = await readLegacy(scope, store => store.list());
+            for (const { id, contentHash, manifest, updatedAt, enabled } of records) {
+                items.push({ scope, id, contentHash, version: manifest.version, updatedAt, enabled });
+            }
+        } catch { failed++; }
+    }
+    return { items: items.sort((a, b) => b.updatedAt - a.updatedAt), failed };
+}
+
+export async function previewLegacyPackage(item, manager) {
+    const record = await readLegacy(item.scope, store => store.get(item.id));
+    if (!record || record.contentHash !== item.contentHash || record.enabled !== item.enabled) {
+        throw new Error('旧包已改变，请重新查找。');
+    }
+    const preview = await manager.preview(record.files, record.github);
+    if (preview.pkg.manifest.id !== item.id || preview.contentHash !== item.contentHash) throw new Error('旧包校验失败。');
+    if (preview.action !== 'install') throw new Error('当前库已有此 ID，不能用旧包覆盖。');
+    return Object.freeze({ ...preview, restoreDisabled: !record.enabled });
 }
