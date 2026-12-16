@@ -1,5 +1,9 @@
 # Change Log
 
+## [CHG-20261216-067](history/recent/CHG-20261216-067.md) — FEATURE / API / DATA / TEST / DOCS
+
+Loom 0.49.0 / 世界书管理器 0.2.0：全局整书快捷启停、持久化场景分组与整组切换/启用/关闭；保留条目编辑，修复数字索引下的重命名保护。
+
 ## [CHG-20261216-066](history/recent/CHG-20261216-066.md) — FIX / UI / TEST / DOCS
 
 核对并保留用户 0.2.1 重启修复；local-importer 0.2.2 收紧默认布局，更多导入/旧包恢复与详情按需展开，桌面 32px、窄屏/触屏 44px。

@@ -1,0 +1,21 @@
+VERIFY-20261216-067 · Final acceptance
+Date: 2026-12-16 (Asia/Shanghai)
+
+Unit and contract suite
+- Command: npm test
+- Result: exit 0; 712 tests passed, 0 failed, cancelled, skipped, or todo.
+- Coverage includes Core/Host contracts, world-book selection adapter, group state operations, manifest/version agreement, and extension-index determinism/loadability.
+
+Isolated browser acceptance
+- Command: npm run verify:browser
+- Host: SillyTavern 1.19.1 at D:/APP/SillyTavern-1.19.1
+- Browser: Chromium, headless acceptance runner
+- URL: http://127.0.0.1:5819/
+- User/dataRoot: E:/DSH/Loom/.tmp-st-verify-067/default-user
+- Result: exit 0; 465/465 checks passed.
+- Covered native global selection and permission denial, whole-book enable/disable, independent scenario groups, rename/member edits, replace/enable/disable, reload persistence, stale and empty groups, real entry editing/saving, 390px touch targets without horizontal overflow, lifecycle remount, and fixture cleanup.
+- Browser harness waits for the manager's asynchronous book list before entering the editor; this avoids clicking its temporarily disabled tab during refresh.
+- The isolated service was bound to loopback only. All browser test data stayed under the dedicated workspace dataRoot; the test restored selection and removed its fixture books, cards, scripts, and chats. Port 5819 has no listener after the run. Windows kept the server stdout/stderr logs locked, so `.tmp-st-verify-067` remains untracked in the workspace and was excluded from the commit.
+
+Known coverage limit
+- Native selector compatibility was exercised against ST 1.19.1 and Chromium; other ST versions and modified host selectors were not tested.

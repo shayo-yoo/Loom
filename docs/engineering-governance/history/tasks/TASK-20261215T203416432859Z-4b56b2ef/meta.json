@@ -1,0 +1,23 @@
+{
+  "id": "TASK-20261215T203416432859Z-4b56b2ef",
+  "title": "世界书快捷启停与场景分组",
+  "goal": "支持全局世界书开关、持久化分组及整组切换；保留条目编辑并完成隔离酒馆交互验收，测试通过直接推送远端",
+  "tags": [
+    "world-book-manager",
+    "host"
+  ],
+  "paths": [
+    "extensions/world-book-manager",
+    "Loom Host",
+    "tests/browser"
+  ],
+  "status": "done",
+  "created": "2026-12-15T20:34:16.435858+00:00",
+  "updated": "2026-12-16T11:53:31+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "a90286055a47d4196b3ce7d06fdccb81da3d394c73f9dca60d54123a014c1a6f",
+  "summary_sha256": null
+}

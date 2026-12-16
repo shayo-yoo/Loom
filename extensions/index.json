@@ -46,16 +46,17 @@
     {
       "id": "world-book-manager",
       "name": "世界书管理器",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": "loom",
-      "description": "浏览世界书、编辑条目内容与启用状态，并显示真实保存结果。",
+      "description": "快速启停全局世界书、保存与切换场景分组，并编辑条目。",
       "manifest": "extensions/world-book-manager/manifest.json",
       "entry": "extensions/world-book-manager/index.js",
       "dependencies": [],
       "permissions": [
-        "host.worldinfo.write"
+        "host.worldinfo.write",
+        "host.worldinfo.manage"
       ],
-      "contentHash": "fnv1a64:8180d8a689bdddc9"
+      "contentHash": "fnv1a64:d38f2291149bfc8f"
     }
   ]
 }

@@ -5,6 +5,7 @@ Generated directory; facts belong in PROJECT_STATE.md / TOPICS.md.
 
 | ID | 状态 | 标题 | 入口 |
 |---|---|---|---|
+| TASK-20261215T203416432859Z-4b56b2ef | in_progress | 世界书快捷启停与场景分组 | [record](<history/tasks/TASK-20261215T203416432859Z-4b56b2ef/journal.md>) |
 | TASK-20261215T162412622367Z-84d86c74 | done | 合并导入器重启修复并紧凑化界面 | [record](<history/tasks/TASK-20261215T162412622367Z-84d86c74/journal.md>) |
 | TASK-20261214T124300637598Z-80ba8aeb | done | 修复单用户酒馆重启后本地包消失 | [record](<history/tasks/TASK-20261214T124300637598Z-80ba8aeb/journal.md>) |
 | TASK-20261214T101629958202Z-bb33ae48 | done | 本地安装状态与 GitHub 更新 | [record](<history/tasks/TASK-20261214T101629958202Z-bb33ae48/journal.md>) |

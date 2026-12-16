@@ -165,6 +165,8 @@ test('registers the host adapter and its capabilities', () => {
             'worlds.list',
             'worlds.remove',
             'worlds.rename',
+            'worlds.selection.get',
+            'worlds.selection.set',
         ],
     );
     const snapshot = listCapabilities(EXTENSION_ID).find(capability => capability.id === 'context.snapshot');
@@ -196,6 +198,8 @@ test('declares the write permission only on the mutating settings capabilities',
     assert.deepEqual(declared['worlds.remove'], ['host.worldinfo.manage']);
     assert.deepEqual(declared['worlds.import'], ['host.worldinfo.manage']);
     assert.deepEqual(declared['worlds.rename'], ['host.worldinfo.manage']);
+    assert.deepEqual(declared['worlds.selection.get'], []);
+    assert.deepEqual(declared['worlds.selection.set'], ['host.worldinfo.manage']);
     assert.deepEqual(declared['characters.update'], ['host.characters.write']);
     assert.deepEqual(declared['characters.create'], ['host.characters.manage']);
     assert.deepEqual(declared['characters.remove'], ['host.characters.manage']);
@@ -248,6 +252,138 @@ function stubWorldBookHost(options = {}) {
         restore: () => { globalThis.fetch = originalFetch; },
     };
 }
+
+/** Native selection fixture: index-valued options and a change-owned model/save. */
+function stubWorldSelectionHost({ names = ['Lore', 'Other'], selected = ['Lore'], onChange, valueMode = 'index' } = {}) {
+    const originalDocument = globalThis.document;
+    const available = [...names];
+    let model = [...selected];
+    let changes = 0;
+    let saves = 0;
+    const select = {
+        multiple: true,
+        options: [{ value: '', selected: false }, ...available.map((name, index) => ({ value: valueMode === 'index' ? String(index) : name, selected: selected.includes(name) }))],
+        dispatchEvent(event) {
+            assert.equal(event.type, 'change');
+            assert.equal(event.bubbles, true);
+            changes += 1;
+            if (onChange) return onChange(select);
+            model = select.options.filter(option => option.selected && option.value !== '').map(option => available[Number(option.value)]);
+            saves += 1;
+            return true;
+        },
+    };
+    globalThis.document = { querySelector: selector => selector === '#world_info' ? select : null };
+    stubHost({ getWorldInfoNames: () => [...available] });
+    return { select, names: available, model: () => model, changes: () => changes, saves: () => saves, restore: () => { globalThis.document = originalDocument; } };
+}
+
+test('worlds.selection.get maps native numeric options to detached global book names', async () => {
+    const host = stubWorldSelectionHost({ names: ['Other', '0', 'Lore'], selected: ['0', 'Lore'] });
+    try {
+        const result = await executeCapability(EXTENSION_ID, 'worlds.selection.get', null);
+        assert.deepEqual(result, { success: true, data: { names: ['0', 'Lore'] } });
+        result.data.names.push('caller-edit');
+        assert.deepEqual((await executeCapability(EXTENSION_ID, 'worlds.selection.get', null)).data.names, ['0', 'Lore']);
+        assert.equal(host.changes(), 0, 'reading never dispatches a host change');
+    } finally { host.restore(); }
+});
+
+test('worlds.selection.get supports name-valued host options including numeric book names', async () => {
+    const host = stubWorldSelectionHost({ names: ['Other', '0', 'Lore'], selected: ['0', 'Lore'], valueMode: 'name' });
+    try {
+        const result = await executeCapability(EXTENSION_ID, 'worlds.selection.get', null);
+        assert.deepEqual(result.data.names, ['0', 'Lore']);
+    } finally { host.restore(); }
+});
+
+test('worlds.selection.set replaces, de-duplicates and clears the global set through native change', async () => {
+    const host = stubWorldSelectionHost();
+    registerConsumer();
+    grantPermission(consumerId, 'host.worldinfo.manage');
+    try {
+        const changed = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: ['Other', 'Other'] }, { caller: consumerId });
+        assert.deepEqual(changed, { success: true, data: { names: ['Other'], previous: ['Lore'] } });
+        assert.deepEqual(host.model(), ['Other'], 'the host change handler owns the actual selection');
+        assert.equal(host.saves(), 1, 'the native handler schedules persistence');
+        const unchanged = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: ['Other'] }, { caller: consumerId });
+        assert.deepEqual(unchanged.data, { names: ['Other'], previous: ['Other'] });
+        assert.equal(host.changes(), 1, 'an unchanged set does not submit another host write');
+        const cleared = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: [] }, { caller: consumerId });
+        assert.deepEqual(cleared.data, { names: [], previous: ['Other'] });
+        assert.deepEqual(host.model(), []);
+        assert.equal(host.saves(), 2);
+    } finally { host.restore(); }
+});
+
+test('worlds.selection.set refuses entry-only grants and unknown names before mutation', async () => {
+    const host = stubWorldSelectionHost();
+    registerConsumer();
+    grantPermission(consumerId, 'host.worldinfo.write');
+    try {
+        const denied = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: [] }, { caller: consumerId });
+        assert.equal(denied.error.code, 'PERMISSION_DENIED');
+        grantPermission(consumerId, 'host.worldinfo.manage');
+        const missing = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: ['Other', 'Missing'] }, { caller: consumerId });
+        assert.equal(missing.error.code, 'WORLD_NOT_FOUND');
+        assert.deepEqual(missing.error.details.names, ['Missing']);
+        assert.deepEqual((await executeCapability(EXTENSION_ID, 'worlds.selection.get', null)).data.names, ['Lore']);
+        assert.equal(host.changes(), 0);
+    } finally { host.restore(); }
+});
+
+test('worlds.selection validates array data and reports missing or stale native controls', async () => {
+    const host = stubWorldSelectionHost();
+    registerConsumer();
+    grantPermission(consumerId, 'host.worldinfo.manage');
+    try {
+        for (const input of [{ names: 'Other' }, { names: [1] }, { names: [''] }, { names: [], extra: true }]) {
+            const result = await executeCapability(EXTENSION_ID, 'worlds.selection.set', input, { caller: consumerId });
+            assert.equal(result.error.code, 'INVALID_INPUT');
+        }
+        host.select.options.pop();
+        const stale = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: ['Other'] }, { caller: consumerId });
+        assert.equal(stale.error.code, 'WORLD_SELECTION_FAILED');
+        assert.equal(host.changes(), 0);
+        globalThis.document = { querySelector: () => null };
+        const absent = await executeCapability(EXTENSION_ID, 'worlds.selection.get', null);
+        assert.equal(absent.error.code, 'HOST_UNSUPPORTED');
+        const unsupported = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: [] }, { caller: consumerId });
+        assert.equal(unsupported.error.code, 'HOST_UNSUPPORTED');
+    } finally { host.restore(); }
+});
+
+test('worlds.selection.set reports native rejection and reads the result back instead of echoing input', async () => {
+    const host = stubWorldSelectionHost({ onChange(select) { select.options[1].selected = true; select.options[2].selected = false; } });
+    registerConsumer();
+    grantPermission(consumerId, 'host.worldinfo.manage');
+    try {
+        const result = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: ['Other'] }, { caller: consumerId });
+        assert.equal(result.error.code, 'WORLD_SELECTION_FAILED');
+        assert.deepEqual(result.error.details, { requested: ['Other'], actual: ['Lore'] });
+        host.select.dispatchEvent = () => { throw new Error('native listener failure'); };
+        const failed = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: [] }, { caller: consumerId });
+        assert.equal(failed.error.code, 'WORLD_SELECTION_FAILED');
+        assert.match(failed.error.details.message, /native listener failure/);
+    } finally { host.restore(); }
+});
+
+test('worlds.selection.set rechecks activity before native dispatch and restores unsubmitted option edits', async () => {
+    const host = stubWorldSelectionHost();
+    registerManagedConsumer('host.worldinfo.manage');
+    const option = host.select.options[2];
+    let selected = option.selected;
+    Object.defineProperty(option, 'selected', {
+        get: () => selected,
+        set(value) { selected = value; if (value) revokePermission(consumerId, 'host.worldinfo.manage'); },
+    });
+    try {
+        const result = await executeCapability(EXTENSION_ID, 'worlds.selection.set', { names: ['Other'] }, { caller: consumerId });
+        assert.equal(result.error.code, 'CALL_CANCELLED');
+        assert.equal(host.changes(), 0, 'a revoked caller cannot submit the native change');
+        assert.deepEqual((await executeCapability(EXTENSION_ID, 'worlds.selection.get', null)).data.names, ['Lore']);
+    } finally { host.restore(); }
+});
 
 test('creates a world book through the host endpoint', async () => {
     const host = stubWorldBookHost();
@@ -684,23 +820,26 @@ test('worlds.rename refuses to break a character card binding', async () => {
     }
 });
 
-test('worlds.rename refuses a globally activated book before writing', async () => {
-    const host = stubRenameHost();
+for (const [mode, options] of [
+    ['name-valued', [{ selected: true, value: 'Old' }, { selected: false, value: 'Other' }]],
+    ['index-valued', [{ selected: true, value: '0' }, { selected: false, value: '1' }]],
+]) test(`worlds.rename refuses a globally activated book with ${mode} options before writing`, async () => {
+    const host = stubRenameHost({ names: ['Old', 'Other'] });
     const originalDocument = globalThis.document;
     globalThis.document = {
         querySelector: selector => (selector === '#world_info'
-            ? { options: [{ selected: true, value: 'Old' }, { selected: false, value: 'New' }] }
+            ? { options }
             : null),
     };
     registerConsumer();
     grantPermission(consumerId, 'host.worldinfo.manage');
     try {
         const result = await executeCapability(EXTENSION_ID, 'worlds.rename',
-            { name: 'Old', to: 'New', confirm: 'Old' }, { caller: consumerId });
+            { name: 'Old', to: 'Renamed', confirm: 'Old' }, { caller: consumerId });
         assert.equal(result.error.code, 'WORLD_IN_USE');
         assert.equal(result.error.details.selection, true);
         assert.deepEqual(host.requests, [], 'the host dropdown is never mutated by the adapter');
-        assert.deepEqual(host.names, ['Old']);
+        assert.deepEqual(host.names, ['Old', 'Other']);
     } finally {
         globalThis.document = originalDocument;
         host.restore();
@@ -1219,31 +1358,36 @@ test('bridges allowlisted host events, avoids duplicate listeners, and detaches 
         CHAT_CHANGED: 'chat_id_changed',
         MESSAGE_SENT: 'message_sent',
         MESSAGE_RECEIVED: 'message_received',
+        WORLDINFO_SETTINGS_UPDATED: 'worldinfo_settings_updated',
     };
     stubHost({ chatId: 'chat-1', chat: [], characters: [], eventSource, eventTypes });
 
     // Capability calls guarantee the bridge is attached once the host is reachable.
     await executeCapability(EXTENSION_ID, 'context.snapshot', null);
-    assert.equal(eventSource.listenerCount(), 3);
+    assert.equal(eventSource.listenerCount(), 4);
 
     const received = [];
     globalThis.Loom.registerExtension({ id: observerId, name: 'Host Observer' });
     subscribe(observerId, 'host:chat:changed', payload => received.push(payload));
     subscribe(observerId, 'host:message:received', payload => received.push(payload));
+    subscribe(observerId, 'host:worldinfo:selection:changed', payload => received.push(payload));
 
     eventSource.fire('chat_id_changed');
     await new Promise(resolve => setTimeout(resolve, 0));
     eventSource.fire('message_received');
     await new Promise(resolve => setTimeout(resolve, 0));
+    eventSource.fire('worldinfo_settings_updated');
+    await new Promise(resolve => setTimeout(resolve, 0));
 
     assert.deepEqual(received, [
         { source: 'sillytavern', event: 'CHAT_CHANGED' },
         { source: 'sillytavern', event: 'MESSAGE_RECEIVED' },
+        { source: 'sillytavern', event: 'WORLDINFO_SETTINGS_UPDATED' },
     ]);
 
     // Repeated capability calls must not attach duplicate host listeners.
     await executeCapability(EXTENSION_ID, 'context.snapshot', null);
-    assert.equal(eventSource.listenerCount(), 3);
+    assert.equal(eventSource.listenerCount(), 4);
 
     const result = unregisterExtension(EXTENSION_ID);
     assert.deepEqual(result, { removed: true, cleanupErrors: [] });
@@ -1252,7 +1396,7 @@ test('bridges allowlisted host events, avoids duplicate listeners, and detaches 
 
     eventSource.fire('chat_id_changed');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.deepEqual(received.length, 2, 'no further host events should be bridged after unregister');
+    assert.deepEqual(received.length, 3, 'no further host events should be bridged after unregister');
     assert.deepEqual(await emit('host:chat:changed', null), { delivered: 1, errors: [] });
 });
 

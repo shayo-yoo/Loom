@@ -1,5 +1,9 @@
 # Architecture
 
+## 0.49.0 世界书全局选择与场景分组
+
+普通 world-book-manager 0.2.0 拥有场景分组业务、集合运算、owned state 和管理 UI；Core 仅同步版本元数据。Host 增加 `worlds.selection.get/set` 和 `host:worldinfo:selection:changed`，把书名集合映射到 ST 原生全局多选控件，借原生 change 更新设置；复用 manage 权限，角色/聊天/persona 与条目启用配置独立。分组由既有 Host 设置状态存储保存，不增加数据库或文件接口。失败与宿主 debounce 边界见 [设计](decisions/ADR-20261216-008.md)、[指南](../guides/world-book-manager.md) 和 [变更](history/recent/CHG-20261216-067.md)。
+
 ## Current Boundary
 
 - `Loom Core/` owns framework runtime metadata, extension and capability registration, capability execution, and cleanup. `capabilities.js` implements generic version/data/permission/provenance/cancellation rules using the existing registry; it contains no provider business whitelist.

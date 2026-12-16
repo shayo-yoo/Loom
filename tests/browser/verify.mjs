@@ -35,6 +35,7 @@ import { probeLocalImporter } from './local-importer.mjs';
 import { probePermissionManager } from './permission-manager.mjs';
 import { probeUiAuthoring } from './ui-authoring.mjs';
 import { probeUiStyling } from './ui-styling.mjs';
+import { probeWorldBookGroups } from './world-book-manager.mjs';
 
 const RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12);
 const fixtureName = label => '__loom_verify_' + RUN_ID + '_' + label + '__';
@@ -1577,6 +1578,8 @@ async function probeExtensionInstall(cdp) {
 }
 
 const WBM_BOOK = fixtureName('wbm');
+const WBM_GROUP_BOOK = fixtureName('wbm_group');
+const WBM_OUTSIDE_BOOK = fixtureName('wbm_outside');
 
 async function probeWorldBookManager(cdp) {
     // The bundled manager ships with Loom and is user-visible: it must be active,
@@ -1619,22 +1622,58 @@ async function probeWorldBookManager(cdp) {
         return { created: created.success === true, entry: entriesOk, error: created.error?.code ?? null };`);
     assertThat('the scratch book for the manager is ready', scratch.created === true && scratch.entry === true, JSON.stringify(scratch));
 
-    const opened = await cdp.waitFor(
+    await probeWorldBookGroups(cdp, assertThat, {
+        books: [WBM_BOOK, WBM_GROUP_BOOK, WBM_OUTSIDE_BOOK], runId: RUN_ID,
+        url: ST_URL, hostReady: waitForHostReady,
+    });
+    await cdp.evaluate(`const Loom = window.Loom;
+        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
+            Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
+        }
+        if (Loom.getExtensionState('verify-probe')?.state === 'loaded') Loom.activateExtension('verify-probe');
+        const panel = document.getElementById('loom_wbm_panel');
+        if (panel.style.display === 'none') document.getElementById('loom_wbm_button').click();`);
+    await cdp.waitFor(
         `const panel = document.getElementById('loom_wbm_panel');
-        if (!panel) return false;
-        const select = panel.querySelector('select');
-        return select && [...select.options].some(option => option.value === ${JSON.stringify(WBM_BOOK)})
-            ? { options: [...select.options].length } : false;`,
-        SETTLE_TIMEOUT_MS, 'manager listing the scratch book',
+        const edit = [...(panel?.querySelectorAll('button') ?? [])].find(button => button.textContent === '条目编辑');
+        return edit && !edit.disabled && panel.querySelector('.wbm-book-row');`,
+        SETTLE_TIMEOUT_MS, 'manager listing loaded after group probe',
     );
-    assertThat('the manager lists the scratch book', Boolean(opened) && opened.options >= 1, JSON.stringify(opened));
+    await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
+        [...panel.querySelectorAll('button')].find(button => button.textContent === '条目编辑')?.click();`);
+
+    let opened = false;
+    let listingDiagnostic = null;
+    try {
+        opened = await cdp.waitFor(
+            `const panel = document.getElementById('loom_wbm_panel');
+            if (!panel) return false;
+            const select = panel.querySelector('select');
+            return select && [...select.options].some(option => option.value === ${JSON.stringify(WBM_BOOK)})
+                ? { options: [...select.options].length } : false;`,
+            SETTLE_TIMEOUT_MS, 'manager listing the scratch book',
+        );
+    } catch (error) {
+        listingDiagnostic = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
+            const listed = await window.Loom.executeCapability('loom-host', 'worlds.list', null, { caller: 'verify-probe' });
+            return {
+                error: ${JSON.stringify(error.message)},
+                manager: window.Loom.getExtensionState('world-book-manager'),
+                probe: window.Loom.getExtensionState('verify-probe'),
+                managerGrants: window.Loom.getGrantedPermissions?.('world-book-manager') ?? null,
+                listed: listed.success ? listed.data : listed.error,
+                panel: panel ? { display: panel.style.display, text: panel.textContent, selects: [...panel.querySelectorAll('select')].map(select => [...select.options].map(option => option.value)) } : null,
+            };`);
+    }
+    assertThat('the manager lists the scratch book', Boolean(opened) && opened.options >= 1,
+        JSON.stringify({ opened, listingDiagnostic }));
 
     const paged = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
         const bookSelect = panel.querySelectorAll('select')[0];
         bookSelect.value = ${JSON.stringify(WBM_BOOK)};
         bookSelect.dispatchEvent(new Event('change'));
         await new Promise(resolve => setTimeout(resolve, 600));
-        const uids = () => [...panel.querySelectorAll('select')[1].options].map(option => option.value);
+        const uids = () => [...panel.querySelectorAll('select')[1].options].map(option => option.value).filter(Boolean);
         const firstPage = uids();
         const firstRange = panel.textContent.includes('1–8 / 12');
         [...panel.querySelectorAll('button')].find(button => button.textContent === '下一页')?.click();
@@ -1652,7 +1691,7 @@ async function probeWorldBookManager(cdp) {
         search.dispatchEvent(new Event('change'));
         await new Promise(resolve => setTimeout(resolve, 600));
         return {
-            uids: [...panel.querySelectorAll('select')[1].options].map(option => option.value),
+            uids: [...panel.querySelectorAll('select')[1].options].map(option => option.value).filter(Boolean),
             text: panel.textContent.includes('3 条'),
         };`);
     assertThat('the manager searches entries and reports the match count',
@@ -1667,7 +1706,7 @@ async function probeWorldBookManager(cdp) {
         await new Promise(resolve => setTimeout(resolve, 500));
         const entrySelect = panel.querySelectorAll('select')[1];
         if (!entrySelect || entrySelect.options.length === 0) return { ok: false, reason: 'no entries listed' };
-        entrySelect.value = entrySelect.options[0].value;
+        entrySelect.value = [...entrySelect.options].find(option => option.value !== '')?.value ?? '';
         entrySelect.dispatchEvent(new Event('change'));
         await new Promise(resolve => setTimeout(resolve, 400));
         const textarea = panel.querySelector('textarea');
@@ -2768,7 +2807,7 @@ async function probeReloadRestore(cdp) {
 }
 
 const fixtureCharacters = () => [CONTEXT_CHAR, SCRATCH_CHAR, SCRATCH_CHAT_CHAR, CARD_SCRATCH, RENAME_CARD_AVATAR];
-const fixtureWorlds = () => [TARGET_BOOK, SCRATCH_BOOK, SCRATCH_COPY, RENAME_SRC, RENAME_DST, WBM_BOOK, RENAME_CARD_SRC, RENAME_CARD_DST];
+const fixtureWorlds = () => [TARGET_BOOK, SCRATCH_BOOK, SCRATCH_COPY, RENAME_SRC, RENAME_DST, WBM_BOOK, WBM_GROUP_BOOK, WBM_OUTSIDE_BOOK, RENAME_CARD_SRC, RENAME_CARD_DST];
 
 async function selectScratchContext(cdp) {
     const selected = await cdp.evaluate(

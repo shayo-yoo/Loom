@@ -2,6 +2,7 @@
 
 | 主题/关键词 | 权威入口 | 最后核验 |
 |---|---|---|
+| 世界书启停 / 场景分组 / 全局选择 | [指南](../guides/world-book-manager.md)、[设计](decisions/ADR-20261216-008.md)、[变更](history/recent/CHG-20261216-067.md) | 2026-12-16 |
 | 单用户重启 / 找回旧安装包 | [分库决策](decisions/ADR-20261214-007.md)、[实测](restart-20261214-065.json) | 2026-12-14 |
 | 本地导入 / GitHub 查更 | [指南](../guides/local-extension-import.md)、[记录](history/recent/CHG-20261214-064.md) | 2026-12-14 |
 | 本地导入器紧凑面板 / 0.2.2 | [指南](../guides/local-extension-import.md)、[变更](history/recent/CHG-20261216-066.md) | 已完成（2026-12-16；Node 690/690、Chrome 426/426、真实后端重启20/20） |

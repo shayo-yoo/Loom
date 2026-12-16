@@ -1,5 +1,7 @@
 # Project State
 
+2026-12-16 · [CHG-20261216-067](history/recent/CHG-20261216-067.md) / Loom 0.49.0、世界书管理器 0.2.0：整书全局启停、场景分组及替换/合并/关闭切换已完成；条目编辑保持独立。Node 712/712、隔离 ST 1.19.1 Chromium 465/465 通过。浏览器测试数据只写入临时 dataRoot，详见 CHG-067。
+
 2026-12-16 · 已完成任务 [合并修复与紧凑导入器](history/tasks/TASK-20261215T162412622367Z-84d86c74/journal.md)：用户 ZIP 与已有 0.2.1 修复逐字节一致，保留单用户稳定包库；0.2.2 紧凑 UI 已完成。Node 690/690、ST 1.19.1 隔离 Chrome 426/426、真实后端重启20/20；PID 和 default-user.created 改变后稳定 key、包哈希与启停状态保持。隔离夹具清理、测试服务停止。详见 [CHG-20261216-066](history/recent/CHG-20261216-066.md)。原工作区改动保留，未提交推送。
 
 2026-12-14 · [CHG-20261214-065](history/recent/CHG-20261214-065.md) local-importer 0.2.1 修复单用户 ST 重启后安装列表为空。旧库通过“查找旧安装包”逐项确认。Node 689/689，隔离 ST 真实重启通过，移动实机未测。
@@ -194,7 +196,7 @@ The summary is delivered in the conversation; the change record stays a technica
 - UI system: `setProps` updates in place, `setChildren` reconciles children by `key` (or index + component) so matched items keep their element, listeners and state, and only `setRoot` rebuilds a whole tree. Serialization round-trips (handlers stripped, keys kept). `modal` and `tabs` are controlled components: interaction reports intent, the declared props decide the visible state. Remaining gaps: no virtualisation, no handler-closure rebinding beyond the node's current `on`, and moved items lose element-level scroll positions.
 - Manifests are JavaScript objects passed in code; there is no file discovery, no dependency version constraints, and loader state is in memory (every reload starts at `loaded`).
 - Mobile support is currently "mobile-safe, not mobile-optimized": layouts are fluid, tap targets are ≥44px, safe-area insets are respected, grids collapse at ≤768px, and `viewport.get` exposes width/isMobile. Not yet covered: touch gestures (swipe/drag/long-press), on-screen keyboard viewport changes, virtualized long lists, and dedicated phone layouts for dense panels.
-- The world-book manager is a demonstrator: one entry at a time, no create/delete, no search, and its panel is fixed-position DOM owned by the extension (a second extension would collide in the same corner; a shared panel slot is a future UI item).
+- The world-book manager is an ordinary extension with paged/searchable entry editing plus a searchable whole-book list. Whole-book toggles affect only SillyTavern's global selection; character/chat/persona bindings and entry `enabled` flags remain independent. Scenario groups use owned extension state, with replace/merge/remove operations. The panel remains fixed-position DOM owned by the extension, so a second extension must not reuse its IDs or launcher corner.
 - Do not express breakpoints through CSS custom properties inside media queries (browsers ignore them); use literal values and keep them documented.
 - Host events carry only `{ source, event }` and never host payloads. Chat message contents and user settings are not exposed.
 - `characters.list` and `worlds.list` return complete lists with no pagination; large libraries render slowly in UI-driven consumers.

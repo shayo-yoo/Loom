@@ -2,7 +2,7 @@ import '../Loom%20Core/index.js';
 import { stripBlocks, stripBlocksFromMessage } from '../Loom%20Core/markers.js';
 
 const EXTENSION_ID = 'loom-host';
-const HOST_VERSION = '0.41.0';
+const HOST_VERSION = '0.49.0';
 const runtime = globalThis.Loom;
 
 const nullInput = { type: 'null' };
@@ -17,6 +17,7 @@ const HOST_EVENT_BRIDGE = Object.freeze([
     ['MESSAGE_RECEIVED', 'host:message:received'],
     ['CHARACTER_EDITED', 'host:character:edited'],
     ['WORLDINFO_UPDATED', 'host:worldinfo:updated'],
+    ['WORLDINFO_SETTINGS_UPDATED', 'host:worldinfo:selection:changed'],
     ['GENERATION_STARTED', 'host:generation:started'],
     ['GENERATION_ENDED', 'host:generation:ended'],
 ]);
@@ -561,10 +562,39 @@ function characterReferences(context, worldName) {
     return { bound, embedded };
 }
 
-function isWorldGloballySelected(worldName) {
+/**
+ * The native global activation select uses world-list indexes as option values
+ * in ST 1.19.1, not book names. Keep that host detail here, including a
+ * name-valued form, so callers only exchange stable book names.
+ */
+function worldSelectionControl(context, { required = true } = {}) {
     const select = globalThis.document?.querySelector?.('#world_info');
-    if (!select) return false;
-    return [...(select.options ?? [])].some(option => option.selected && option.value === worldName);
+    if (!select?.options) {
+        if (!required) return null;
+        throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version has no global world-book activation control.');
+    }
+    const names = getWorldNames(context);
+    const rawOptions = [...select.options];
+    const nonEmptyOptions = rawOptions.filter(option => String(option.value ?? '') !== '');
+    // ST 1.19.1 assigns every option its zero-based index. Older/future hosts
+    // may assign names instead; classify the whole control to avoid mistaking
+    // a numeric book name for a numeric index in a mixed name-valued list.
+    const indexValued = nonEmptyOptions.length === names.length
+        && nonEmptyOptions.every((option, index) => String(option.value) === String(index));
+    const options = rawOptions.map(option => {
+        const value = String(option.value ?? '');
+        const index = indexValued && value !== '' ? Number(value) : -1;
+        const name = indexValued && Number.isSafeInteger(index) && index >= 0 && index < names.length
+            ? names[index]
+            : names.includes(value) ? value : null;
+        return { option, name };
+    });
+    const selected = new Set(options.filter(item => item.option.selected && item.name !== null).map(item => item.name));
+    return { select, options, names: names.filter(name => selected.has(name)) };
+}
+
+function isWorldGloballySelected(worldName, context) {
+    return worldSelectionControl(context, { required: false })?.names.includes(worldName) ?? false;
 }
 
 const worldsRenameCapability = {
@@ -644,7 +674,7 @@ const worldsRenameCapability = {
         // A globally activated book cannot be retargeted reliably: the host rebuilds
         // its activation dropdown without guaranteeing the renamed entry exists, so
         // the safe choice is to refuse and let the user deactivate first.
-        if (isWorldGloballySelected(from)) {
+        if (isWorldGloballySelected(from, context)) {
             throw typedError('WORLD_IN_USE', 'The world book is activated globally; deactivate it in SillyTavern before renaming.', {
                 selection: true,
             });
@@ -748,6 +778,93 @@ const worldsCapability = {
     execute: () => {
         tryEnsureBridge();
         return getWorldNames(getHostContext());
+    },
+};
+
+const worldSelectionSchema = { type: 'array', items: { type: 'string', minLength: 1 } };
+
+const worldsSelectionGetCapability = {
+    id: 'worlds.selection.get',
+    effects: ['read'],
+    name: '读取全局世界书启用状态',
+    description: '读取宿主当前全局启用的世界书名称；不包含角色、聊天或 persona 绑定。',
+    input: nullInput,
+    output: {
+        type: 'object',
+        required: ['names'],
+        properties: { names: worldSelectionSchema },
+        additionalProperties: false,
+    },
+    execute: () => {
+        tryEnsureBridge();
+        return { names: worldSelectionControl(getHostContext()).names };
+    },
+};
+
+const worldsSelectionSetCapability = {
+    id: 'worlds.selection.set',
+    effects: ['write'],
+    name: '切换全局世界书启用集合',
+    description: '通过宿主原生 change 流程替换全局启用集合；空数组关闭全部全局世界书；持久化由宿主原生设置保存负责。',
+    permissions: [WORLDS_MANAGE_SCOPE],
+    input: {
+        type: 'object',
+        required: ['names'],
+        properties: { names: worldSelectionSchema },
+        additionalProperties: false,
+    },
+    output: {
+        type: 'object',
+        required: ['names', 'previous'],
+        properties: { names: worldSelectionSchema, previous: worldSelectionSchema },
+        additionalProperties: false,
+    },
+    execute: (input, contextInfo) => {
+        contextInfo?.assertActive?.();
+        tryEnsureBridge();
+        const context = getHostContext();
+        const available = getWorldNames(context);
+        const requested = new Set(input.names);
+        const missing = [...requested].filter(name => !available.includes(name));
+        if (missing.length) {
+            throw typedError('WORLD_NOT_FOUND', 'The requested global selection contains missing world books.', { names: missing });
+        }
+        const control = worldSelectionControl(context);
+        if (control.select.multiple !== true || typeof control.select.dispatchEvent !== 'function' || typeof globalThis.Event !== 'function') {
+            throw typedError('HOST_UNSUPPORTED', 'This SillyTavern version cannot change the global world-book activation control.');
+        }
+        const absentOptions = [...requested].filter(name => !control.options.some(item => item.name === name));
+        if (absentOptions.length) {
+            throw typedError('WORLD_SELECTION_FAILED', 'The host world-book activation list is stale; refresh it before retrying.', { names: absentOptions });
+        }
+        const previous = control.names;
+        const desired = available.filter(name => requested.has(name));
+        if (previous.length === desired.length && previous.every((name, index) => name === desired[index])) {
+            return { names: previous, previous };
+        }
+        contextInfo?.assertActive?.();
+        const previousOptions = control.options.map(item => Boolean(item.option.selected));
+        for (const item of control.options) item.option.selected = item.name !== null && requested.has(item.name);
+        try {
+            // Recheck the caller immediately before submitting a host change.
+            contextInfo?.assertActive?.();
+        } catch (error) {
+            control.options.forEach((item, index) => { item.option.selected = previousOptions[index]; });
+            throw error;
+        }
+        try {
+            // Native change listeners update selected_world_info and schedule the
+            // host's own settings save. Do not write its private settings object.
+            control.select.dispatchEvent(new Event('change', { bubbles: true }));
+        } catch (error) {
+            throw typedError('WORLD_SELECTION_FAILED', 'The host rejected the global world-book selection change.', { message: error.message });
+        }
+        contextInfo?.assertActive?.();
+        const actual = worldSelectionControl(getHostContext()).names;
+        if (actual.length !== desired.length || actual.some((name, index) => name !== desired[index])) {
+            throw typedError('WORLD_SELECTION_FAILED', 'The host global world-book selection does not match the requested set.', { requested: desired, actual });
+        }
+        return { names: actual, previous };
     },
 };
 
@@ -2600,6 +2717,8 @@ const CAPABILITIES = Object.freeze([
     charactersCreateCapability,
     charactersRemoveCapability,
     worldsCapability,
+    worldsSelectionGetCapability,
+    worldsSelectionSetCapability,
     worldsCreateCapability,
     worldsRemoveCapability,
     worldsExportCapability,

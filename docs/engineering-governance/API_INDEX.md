@@ -9,7 +9,7 @@
 
 ## Public Runtime API (`globalThis.Loom`)
 
-Defined in `Loom Core/index.js` with generic execution in `Loom Core/capabilities.js` (runtime version 0.47.0).
+Defined in `Loom Core/index.js` with generic execution in `Loom Core/capabilities.js` (runtime version 0.49.0).
 
 - `registerExtension({ id, name, version?, description?, author?, declaredId?, content?, contentHash? })`: register an extension identity. `id` is the runtime-unique instance id; `author` + `declaredId` form the stable declared identity (`declaredId` defaults to `id`, `author` defaults to none). `content` is fingerprinted into `contentHash` unless a matching `contentHash` is supplied.
 - `registerCapability(extensionId, { id, name, description?, input?, output?, permissions?, servicePermissions?, contractVersion?, effects?, hostCompatibility?, errors?, compatibility?, execute })`: register a public capability for a registered extension. `execute(input, context)` must be a function. Schemas use the subset below; public input/output must be JSON data even without schemas. Permission declarations never grant access. Metadata and compatibility rules are described below.
@@ -104,6 +104,7 @@ Read capabilities (input `null` unless stated):
 - `characters.list`: returns `[{ name, avatar }]` in host order.
 - `characters.get` (`{ name }`, matched against name or avatar filename, case-insensitive): returns `{ name, avatar, description, personality, scenario, firstMessage, exampleMessages, creatorNotes, tags }`, or `null` when absent.
 - `worlds.list`: returns `[string]` world-info names.
+- `worlds.selection.get`: returns `{ names: [string] }` for SillyTavern's **global** world-book selection. It does not include character, chat, or persona bindings, and it does not read or change each entry's `enabled` flag.
 - `worlds.entries` (`{ name, limit?, offset?, query? }`, limit 1–200 default 200, offset ≥ 0 default 0, query ≤ 200 chars): loads the world book through `getContext().loadWorldInfo()` and returns `{ name, total, offset, limit, hasMore, entries }`, where `entries` is `[{ uid, comment, keys, secondaryKeys, content, enabled, constant, selective, order, truncated }]` sorted by `order` then `uid`. `query` is a case-insensitive substring over comment, keys, secondary keys and the visible content; `total` is the number of matches (not the page size), so a caller can page or report a count. Missing books and books without entries return `total: 0` with an empty page; a host without `loadWorldInfo` fails with `HOST_UNSUPPORTED`. Entry `content` is truncated at 2000 chars with `truncated: true` — read `worlds.export` when the full text is needed for editing. **Breaking change in 0.30.0:** the output used to be the bare array; it is now the page object (the empty result used to be `[]`).
 - `chat.messages` (`{ limit?, offset?, query?, order? }` or `null`; limit 1–200 default 20, offset is a **page offset after filtering and ordering** default 0, query ≤ 200 chars, order `oldest`|`newest`): returns `{ total, offset, limit, hasMore, messages }`, where `messages` is `[{ index, name, isUser, isSystem, text, truncated }]`. `total` counts matches (the whole chat when no query), `index` is the absolute chat position, and `text` is truncated at 2000 chars. `order: 'newest'` reverses traversal while keeping absolute indexes. **Requires `host.chat.read`** — chat content is the user's private conversation, so it is the one gated read. **Breaking change in 0.36.0:** the output used to be a bare array and `offset` counted backwards from the newest message.
 - `viewport.get`: returns `{ width, height, pixelRatio, isMobile }`; `isMobile` uses `matchMedia('(max-width: 768px)')` with a width fallback.
@@ -125,6 +126,7 @@ Write capabilities (the read/write split required by Core requirements §5):
 | `worlds.entry.update` | `{ name, uid, patch }` | `{ name, uid, updated }` | `host.worldinfo.write` |
 | `worlds.entry.create` | `{ name, entry? }` | `{ name, uid, created }` | `host.worldinfo.write` |
 | `worlds.entry.remove` | `{ name, uid }` | `{ name, uid, removed }` | `host.worldinfo.write` |
+| `worlds.selection.set` | `{ names: [string] }` | `{ names: [string], previous: [string] }` | `host.worldinfo.manage` |
 | `chat.append` | `{ text, type? }` | `{ appended, type, index }` | `host.chat.write` |
 | `chat.input.set` | `{ text, mode? }` | `{ text, mode, length }` | `host.chat.write` |
 | `chat.send` | `{ text, name?, generate?, wait? }` | `{ index, name, length, generationStarted, generationCompleted }` | `host.chat.send` |
@@ -140,6 +142,8 @@ Write capabilities (the read/write split required by Core requirements §5):
 | `worlds.rename` | `{ name, to, confirm, migrateCards? }` | `{ from, to, migrated }` | `host.worldinfo.manage` (+ `host.characters.write` when `migrateCards` rewrites a card) |
 | `characters.create` | `{ name, fields? }` | `{ avatar, name, created }` | `host.characters.manage` |
 | `characters.remove` | `{ avatar, confirm }` | `{ avatar, removed }` | `host.characters.manage` |
+
+`worlds.selection.set` replaces SillyTavern's global world-book selection; an empty `names` array closes all globally selected books. It requires `host.worldinfo.manage`, matches names exactly against `worlds.list`, removes duplicates, and returns selected names in host list order. The adapter supports ST 1.19.1's numeric option values and name-valued options while callers exchange book names only. Missing books fail with `WORLD_NOT_FOUND`; an absent or incompatible native control fails with `HOST_UNSUPPORTED`; stale options, rejected native changes, or a read-back mismatch fail with `WORLD_SELECTION_FAILED`. The native change handler schedules SillyTavern's normal settings save, so success confirms the in-memory selection, not disk flush. This selection is independent of character, chat, or persona bindings and does not change entry-level `enabled` flags. `host:worldinfo:selection:changed` is forwarded from `WORLDINFO_SETTINGS_UPDATED`.
 
 Data movement and renaming:
 
@@ -344,14 +348,15 @@ The adapter forwards an allowlist of SillyTavern events as Loom events, with pay
 | `host:message:received` | `MESSAGE_RECEIVED` |
 | `host:character:edited` | `CHARACTER_EDITED` |
 | `host:worldinfo:updated` | `WORLDINFO_UPDATED` |
+| `host:worldinfo:selection:changed` | `WORLDINFO_SETTINGS_UPDATED` |
 | `host:generation:started` | `GENERATION_STARTED` |
 | `host:generation:ended` | `GENERATION_ENDED` |
 
 Only event keys present in the host's `eventTypes` are attached. The bridge detaches when the `loom-host` extension is unregistered.
 
-## Local package importer (provider 0.2.2; Core 0.48.0)
+## Local package importer (provider 0.2.2; Core 0.49.0)
 
-The ordinary bundled `extensions/local-importer/` provider owns ZIP/directory inputs, preview, package storage, relocation and local runtime management. Provider 0.2.2 tightens the panel layout on top of the 0.2.1 single-user restart fix; the Core remains at 0.48.0, with no public API, package-record schema, Host business capability, or URL/script settings schema change. Usage and author rules: [local import guide](../guides/local-extension-import.md); decision: [ADR-20261211-003](decisions/ADR-20261211-003.md).
+The ordinary bundled `extensions/local-importer/` provider owns ZIP/directory inputs, preview, package storage, relocation and local runtime management. Provider 0.2.2 tightens the panel layout on top of the 0.2.1 single-user restart fix; version 0.49.0 adds separate Host world-selection capabilities, with no change to the importer's package-record schema or URL/script settings schema. Usage and author rules: [local import guide](../guides/local-extension-import.md); decision: [ADR-20261211-003](decisions/ADR-20261211-003.md).
 
 - `archive.js`: `readZip(input: Blob|Uint8Array)` and `readDirectory(FileList, { mode?: 'directory'|'files' })` asynchronously return `[{ path, data: Uint8Array }]`; default directory mode requires every file's nonempty webkitRelativePath. Explicit files mode accepts root filenames only and refuses mixed directory selections. Neither mode invents lost paths or reads unselected siblings. Empty input and missing manifest/entry have actionable package errors; `normalizePackage(files)` returns `{ manifest, files, byteLength }`. UTF-8/NFC paths, unique root/wrapper manifest, store/deflate, CRC and all declared limits are checked before execution. Limits: 512 items, 5 MiB/file, 20 MiB compressed archive and 20 MiB expanded total. No encrypted/ZIP64/multidisk/links/traversal/duplicate canonical names or node_modules.
 - `modules.js`: `analyzePackage(pkg, options?)` parses reachable ESM with vendored Acorn 8.16.0 (MIT); no import/eval during preview. Static/re-export/literal dynamic imports, cycles, `@loom/core` and new URL(path, import.meta.url) resources are relocated using a unique native import map and blob URLs. Variable/template/concatenated asset paths use one attempt-owned resource helper and the referencing module's directory; literals validate in preview, dynamic resources on use. Raw assets retain bytes, including JS-as-resource. Preview returns optional notes for runtime paths, never executes expressions; AST identifier names avoid helper shadowing, including Unicode-escaped bindings. Computed import(), bare dependencies and other import.meta forms still reject; resource paths must stay package-local files with no query/hash or absolute URL. `fingerprintPackage(pkg)` is SHA-256 over path/byte lengths and every normalized file byte, sorted by locale-independent UTF-16 comparison; not a signature or author authentication. `materializePackage(pkg, options?)` returns `{ entry, namespace, release }`; release reclaims allocated object URLs/script nodes, not arbitrary executed JavaScript or the browser module cache.
