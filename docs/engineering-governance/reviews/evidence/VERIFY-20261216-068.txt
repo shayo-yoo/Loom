@@ -1,0 +1,25 @@
+验收日期：2026-12-16（Asia/Shanghai）
+变更：CHG-20261216-068，世界书管理器跟进上游 0.4.1
+
+自动化结果
+- npm test：771/771 passed，0 fail/cancel/skip，exit 0。
+- npm run extensions:index：成功，索引 4 个扩展。
+- node --check extensions/world-book-manager/index.js：通过。
+- node --check extensions/world-book-manager/styles.js：通过。
+- node --check tests/browser/verify.mjs：通过。
+- 隔离 SillyTavern 1.19.1 + Chromium：465/465 checks passed，exit 0。
+
+浏览器验收覆盖
+- 全局世界书启停和场景组创建、修改与切换。
+- 上游编辑器的正文搜索、完整字段界面和高级字段编辑。修改 vectorized 后保存，并从宿主数据重新读取确认值为 true。
+- 390px 窄屏无横向溢出；控制目标高度至少 44px。
+- 权限行为、扩展生命周期、无 Loom 控制台错误与运行夹具清理。
+- 最终服务使用回环地址端口 5820；验收结束后服务已停止，端口无监听。
+
+运行细节
+- 浏览器测试使用工作区下 .tmp-st-verify-068 独立 dataRoot，并将 Loom 扩展目录临时联接到当前源码。验收后移除此临时目录。
+- 首轮 464/465 的唯一失败来自验收脚本误读成功响应的数据嵌套层级。已修正断言并完整复跑；最终 465/465。浏览器页面实际保存值和宿主读回值一致。
+
+限制
+- UI 交互只在 SillyTavern 1.19.1 与当前 Chromium 环境验证。
+- 完整正文检索会经 worlds.export 读取整本书；极大世界书会增加浏览器内存和能力复制成本。

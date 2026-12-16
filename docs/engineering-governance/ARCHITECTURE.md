@@ -1,8 +1,12 @@
 # Architecture
 
+## 0.4.1 世界书管理器上游编辑器合并
+
+普通 world-book-manager 0.4.1 保留 `world-book-manager` 稳定 ID 和 `worldBookGroups` owned state，在原有整书全局选择/场景分组之上合入上游 0.4.1 的 40 字段原生编辑器、搜索/筛选/排序和虚拟列表。扩展自身以 provider `world-book-manager` 注册独立的 `worlds.entry.update`，复用 `host.worldinfo.write` 权限与 Loom 公共能力运行时；Host 的 8 字段通用写入契约及 Core/Host 代码均不扩展。字段、nullable 与差量写入约束见 [API 索引](API_INDEX.md)、[字段矩阵](../../extensions/world-book-manager/NATIVE_FIELDS.md)、[ADR-009](decisions/ADR-20261216-009.md) 和 [CHG-068](history/recent/CHG-20261216-068.md)。
+
 ## 0.49.0 世界书全局选择与场景分组
 
-普通 world-book-manager 0.2.0 拥有场景分组业务、集合运算、owned state 和管理 UI；Core 仅同步版本元数据。Host 增加 `worlds.selection.get/set` 和 `host:worldinfo:selection:changed`，把书名集合映射到 ST 原生全局多选控件，借原生 change 更新设置；复用 manage 权限，角色/聊天/persona 与条目启用配置独立。分组由既有 Host 设置状态存储保存，不增加数据库或文件接口。失败与宿主 debounce 边界见 [设计](decisions/ADR-20261216-008.md)、[指南](../guides/world-book-manager.md) 和 [变更](history/recent/CHG-20261216-067.md)。
+普通 world-book-manager 0.4.1 继续拥有场景分组业务、集合运算、owned state 和管理 UI；Core 仅同步框架版本元数据。Host 增加 `worlds.selection.get/set` 和 `host:worldinfo:selection:changed`，把书名集合映射到 ST 原生全局多选控件，借原生 change 更新设置；复用 manage 权限，角色/聊天/persona 与条目启用配置独立。分组由既有 Host 设置状态存储保存，不增加数据库或文件接口。失败与宿主 debounce 边界见 [设计](decisions/ADR-20261216-008.md)、[指南](../guides/world-book-manager.md) 和 [变更](history/recent/CHG-20261216-067.md)。
 
 ## Current Boundary
 

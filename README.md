@@ -17,7 +17,7 @@ Loom 根目录的 [manifest.json](manifest.json) 是 **ST 扩展清单**。把�
 
 - 普通扩展独立注册、发现、自调用和组合能力；显式契约版本、调用链授权与停用取消无需 Core 业务白名单。可运行的 [A/B/C 样例](examples/capability-ecosystem/README.md) 覆盖缺失、停用和不兼容更新降级。
 - 以声明的能力读写宿主数据：世界书（浏览/编辑/整本导入导出改名）、角色卡字段、聊天消息（追加/编辑/删除）、扩展自有设置与持久状态。
-- 内置世界书管理器可快速启停全局世界书，并保存日常、战斗等场景分组后整组切换；角色/聊天/persona 绑定与条目自身启用状态保持各自语义。详见[使用指南](docs/guides/world-book-manager.md)。
+- 内置世界书管理器 0.4.1 可搜索、筛选、排序并编辑 40 项原生条目设置，也可快速启停全局世界书和保存日常、战斗等场景分组后整组切换；角色/聊天/persona 绑定与条目自身启用状态保持各自语义。详见[使用指南](docs/guides/world-book-manager.md)。
 - 扩展按包安装：直接在 Loom 面板的“本地扩展导入”中选择完整 ZIP、文件夹或根目录多文件，预览后安装，刷新自动恢复；0.46.1 支持变量/模板/拼接资源路径并修复手机选择引导；支持更新回退、停用、重载和移除。包保存在当前浏览器/地址/酒馆账户，使用说明见 [本地导入指南](docs/guides/local-extension-import.md)。仓库内开发仍可放入 `extensions/<id>/` 后运行 `npm run extensions:index`，原模块 URL 安装入口也保留。
 - 小功能用**脚本**：面板里粘贴一个 ES 模块即可运行，不需要目录与清单；脚本有独立身份，刷新后自动恢复。
 - 用 `LoomUI` 的内置组件搭建声明式视图；0.47.0 增加轻量作者入口 `forExtension(id).mount(...)`、实例级有限 JSON UI state、受控输入绑定、field/action/feedback 节点和本地分页，按 key 增量更新并随扩展生命周期清理。UI state 不自动持久化；显式保存请使用扩展自己的 Core state API。旧 `createView`、`mountToSlot`、组件注册及视图树 API 继续兼容。参见 [UI 作者指南](docs/guides/ui-authoring.md) 与[独立示例](examples/ui-authoring/README.md)。

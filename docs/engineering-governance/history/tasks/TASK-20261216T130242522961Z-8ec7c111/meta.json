@@ -1,0 +1,24 @@
+{
+  "summary_path": null,
+  "paths": [
+    "extensions/world-book-manager",
+    "tests/browser",
+    "docs/engineering-governance"
+  ],
+  "archived": false,
+  "journal_sha256": "e94ffa76e199c37d04542b232e78dd110d534d072870018fe39279587457c4b9",
+  "status": "in_progress",
+  "tags": [
+    "world-book-manager",
+    "upstream",
+    "extension"
+  ],
+  "goal": "将上游 0.4.1 的完整条目编辑能力合入 Loom 内置扩展，保留全局启停及场景分组，验证后推送",
+  "updated": "2026-12-16T13:02:42.5229617+00:00",
+  "id": "TASK-20261216T130242522961Z-8ec7c111",
+  "summary_sha256": null,
+  "pinned": false,
+  "created": "2026-12-16T13:02:42.5229617+00:00",
+  "active_refs": true,
+  "title": "内置世界书管理器跟进上游 0.4.1"
+}

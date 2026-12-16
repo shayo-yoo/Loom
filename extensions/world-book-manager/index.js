@@ -1,534 +1,412 @@
-/**
- * 世界书管理器 —— 一个用户可见的 Loom 扩展示例。
- *
- * 演示：
- * - 整本书启停使用全局选择；分组业务与数据属于本扩展；
- * - 用 `worlds.list` / `worlds.entries`（分页 + 搜索）/ `worlds.export` 读取；
- * - 用 `worlds.entry.update` 写回；
- * - 用 LoomUI 声明式视图渲染界面，事件处理器更新状态后重建视图；
- * - 把权限被拒等真实结果如实显示给用户。
- *
- * 列表用 `worlds.entries` 分页（内容截断到 2000 字只用于展示）；选中条目后
- * 才用 `worlds.export` 取完整内容，避免为列表加载整本书。
- */
-
+import { registerNativeWorlds } from './native-worlds.js';
+import { managerStyles } from './styles.js';
+import { entriesFromBook, visibleEntries, filterBooks, entryTitle } from './model.js';
+import { createEntryDraft, draftPatch, mountEntryEditor, applyEntryPatch } from './editor.js';
 import { normalizeGroups, createGroup, updateGroup, removeGroup, groupSelection } from './groups.js';
 
-const HOST = 'loom-host';
 const PANEL_ID = 'loom_wbm_panel';
 const BUTTON_ID = 'loom_wbm_button';
-const PAGE_SIZE = 8;
-
+const ROW_HEIGHT = 58;
 const GROUP_KEY = 'worldBookGroups';
-const makeState = () => ({
-    books: [],
-    names: [],
-    selectionReady: false,
-    busy: false,
-    mode: 'manage',
-    bookQuery: '',
-    groups: normalizeGroups(null),
-    groupId: '',
-    groupName: '',
-    book: '',
-    entries: [],
-    total: 0,
-    offset: 0,
-    hasMore: false,
-    query: '',
-    uid: null,
-    comment: '',
-    enabled: true,
-    content: '',
-    status: '选择一本世界书开始。',
-    cacheBook: '',
-    cache: {},
-});
-let state = makeState();
-
-let extensionId = null;
-let view = null;
-let session = null;
-let unsubscribe = null;
+let owner = null, client = null, panel = null, launcher = null, nodes = {}, generation = 0;
+let books = [], entries = [], selectedBook = '', selectedUid = null, draft = null;
+let loading = false, saving = false, mutating = false, dirty = false, bookQuery = '', query = '', enabled = 'all', sort = 'default';
+let filtered = [], resizeObserver, booksGeneration = 0;
+let pane = 'books', stopViewport = null, stopNativeWorlds = null, unsubscribeSelection = null;
+let groups = normalizeGroups(null), groupId = '', groupName = '', selectedWorlds = [];
 
 export default {
     activate({ id }) {
-        if (!globalThis.Loom?.createCapabilityClient || !globalThis.LoomUI?.createView) return;
-        extensionId = id;
-        session = { client: globalThis.Loom.createCapabilityClient(id) };
-        state = makeState();
-        state.groups = normalizeGroups(session.client.getState(GROUP_KEY));
-        mountLauncher();
-        renderPanel();
-        unsubscribe = globalThis.Loom.subscribe(id, 'host:worldinfo:selection:changed', () => {
-            if (!state.busy && document.getElementById(PANEL_ID)?.style.display !== 'none') void loadBooks();
+        if (document.getElementById(PANEL_ID) || document.getElementById(BUTTON_ID)) throw new Error('请先停用旧世界书管理器，再启用此独立版。');
+        stopNativeWorlds = registerNativeWorlds(id);
+        owner = id;
+        client = globalThis.Loom.createCapabilityClient(id);
+        groups = normalizeGroups(client.getState(GROUP_KEY)); groupId = ''; groupName = ''; selectedWorlds = [];
+        books = []; entries = []; selectedBook = ''; selectedUid = null; draft = null;
+        loading = saving = mutating = dirty = false; bookQuery = query = ''; enabled = 'all'; sort = 'default';
+        pane = 'books'; mount();
+        unsubscribeSelection = globalThis.Loom.subscribe(id, 'host:worldinfo:selection:changed', () => {
+            if (owner && !panel?.hidden) void loadBooks();
         });
     },
-
     deactivate() {
-        session = null;
-        unsubscribe?.();
-        unsubscribe = null;
-        view?.destroy?.();
-        view = null;
-        document.getElementById(PANEL_ID)?.remove();
-        document.getElementById(BUTTON_ID)?.remove();
-        document.getElementById('loom_wbm_style')?.remove();
-        extensionId = null;
+        if (!owner) return;
+        unsubscribeSelection?.(); unsubscribeSelection = null;
+        stopNativeWorlds?.(); stopNativeWorlds = null;
+        hidePanel(false);
+        generation++; booksGeneration++; owner = null; client = null; resizeObserver?.disconnect();
+        panel?.remove(); launcher?.remove(); document.getElementById('loom_wbm_style')?.remove();
+        panel = launcher = null; nodes = {};
     },
 };
-
-function mountLauncher() {
-    document.getElementById(BUTTON_ID)?.remove();
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = BUTTON_ID;
-    button.title = '世界书管理器';
-    button.textContent = '世界书';
-    button.style.cssText = [
-        'position:fixed', 'right:16px', 'z-index:30000', 'padding:8px 12px', 'border-radius:999px',
-        // Anchored from the top: on phones `bottom` resolves against a zero-height
-        // transformed root, which would push the button off screen.
-        'top:calc(100vh - 52px)', 'top:calc(100dvh - 52px)',
-    ].join(';');
-    button.addEventListener('click', () => {
-        const panel = document.getElementById(PANEL_ID);
-        if (!panel) return;
-        const hidden = panel.style.display === 'none';
-        panel.style.display = hidden ? '' : 'none';
-        if (hidden) void loadBooks();
+function element(tag, text, parent, attrs = {}) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    parent?.append(node); return node;
+}
+function action(text, parent, handler) {
+    const node = element('button', text, parent, { type: 'button' });
+    node.addEventListener('click', handler); return node;
+}
+function input(label, parent, handler, tag = 'input') {
+    const wrap = element('label', label, parent);
+    const node = element(tag, '', wrap, { 'aria-label': label, placeholder: label });
+    node.addEventListener('input', handler); return node;
+}
+function status(text) { if (nodes.status) nodes.status.textContent = text; }
+function mount() {
+    const style = element('style', '', document.head, { id: 'loom_wbm_style' });
+    style.textContent = managerStyles;
+    launcher = action('世界书', document.body, () => {
+        if (!panel.hidden) { hidePanel(); return; }
+        panel.hidden = false; panel.style.display = '';
+        watchViewport(); showPane(pane); void loadBooks();
     });
-    document.body.append(button);
+    launcher.id = BUTTON_ID; launcher.title = '世界书管理器'; launcher.dataset.loomLauncher = 'world-book-manager';
+    launcher.style.cssText = 'position:fixed;right:16px;top:calc(100dvh - 52px);z-index:30000;padding:8px 12px;border-radius:999px';
+    panel = element('section', '', document.body, { id: PANEL_ID, 'aria-label': '世界书管理器' });
+    panel.hidden = true; panel.style.display = 'none';
+    const header = element('header', '', panel); element('strong', '世界书管理器', header);
+    nodes.reload = action('刷新', header, () => { if (canNavigate()) { void loadBooks(); if (selectedBook) void loadBook(selectedBook); } });
+    action('关闭', header, () => hidePanel());
+    nodes.nav = element('nav', '', panel, { class: 'loom-wbm-nav', 'aria-label': '世界书导航' });
+    nodes.back = action('返回世界书', nodes.nav, () => showPane(pane === 'editor' ? 'entries' : 'books'));
+    nodes.location = element('strong', '', nodes.nav, { tabindex: '-1' });
+    nodes.resume = action('继续编辑', nodes.nav, () => showPane('editor'));
+    const layout = element('div', '', panel, { class: 'loom-wbm-layout' });
+    const bookCol = nodes.bookCol = element('div', '', layout, { class: 'loom-wbm-column loom-wbm-books' });
+    nodes.bookSearch = input('搜索世界书', bookCol, event => { bookQuery = event.target.value; renderBooks(); });
+    nodes.bookCount = element('small', '', bookCol);
+    const groupBox = element('section', '', bookCol, { class: 'wbm-group-box' });
+    element('strong', '全局启用与场景分组', groupBox);
+    nodes.groupSelect = element('select', '', groupBox, { class: 'wbm-group-select', 'aria-label': '场景分组' });
+    nodes.groupSelect.addEventListener('change', () => {
+        groupId = nodes.groupSelect.value;
+        groupName = selectedGroup()?.name ?? '';
+        if (nodes.groupName) nodes.groupName.value = groupName;
+        renderBooks(); renderGroupControls();
+    });
+    nodes.groupHint = element('small', '', groupBox, { class: 'wbm-group-hint' });
+    nodes.groupName = element('input', '', groupBox, { class: 'wbm-group-name', 'aria-label': '分组名称', placeholder: '场景名称' });
+    nodes.groupName.addEventListener('input', () => { groupName = nodes.groupName.value; });
+    const groupActions = element('div', '', groupBox, { class: 'wbm-group-actions' });
+    nodes.switchGroup = action('切换到此组', groupActions, () => void applyGroup('replace'));
+    nodes.enableGroup = action('启用整组', groupActions, () => void applyGroup('enable'));
+    nodes.disableGroup = action('关闭整组', groupActions, () => void applyGroup('disable'));
+    nodes.createGroup = action('新建分组', groupActions, () => void editGroup('create'));
+    nodes.renameGroup = action('重命名', groupActions, () => void editGroup('rename'));
+    nodes.captureGroup = action('保存当前启用', groupActions, () => void editGroup('capture'));
+    nodes.removeGroup = action('删除分组', groupActions, () => void editGroup('remove'));
+    nodes.groupStatus = element('small', '', groupBox, { class: 'wbm-group-status' });
+    nodes.books = element('div', '', bookCol, { class: 'loom-wbm-scroll', 'aria-label': '世界书列表' });
+    const listCol = nodes.listCol = element('div', '', layout, { class: 'loom-wbm-column' });
+    nodes.search = input('搜索条目', listCol, event => { query = event.target.value; renderEntries(true); });
+    nodes.search.placeholder = '名称 / 关键词 / 全文 / UID';
+    const filters = element('div', '', listCol, { class: 'loom-wbm-filters' });
+    nodes.filter = element('select', '', filters, { 'aria-label': '启用状态筛选' });
+    for (const [value, label] of [['all','全部状态'],['enabled','仅启用'],['disabled','仅未启用']]) element('option',label,nodes.filter,{value});
+    nodes.filter.addEventListener('change', () => { enabled = nodes.filter.value; renderEntries(true); });
+    nodes.sort = element('select', '', filters, { 'aria-label': '条目排序' });
+    for (const [value,label] of [['default','默认：启用 → 新建 → 深度'],['name','按名称排序'],['time','按时间排序（新在前）'],['depth','按深度排序（高在前）']]) element('option',label,nodes.sort,{value});
+    nodes.sort.addEventListener('change', () => { sort = nodes.sort.value; renderEntries(true); });
+    nodes.count = element('small', '', listCol);
+    nodes.list = element('div', '', listCol, { class: 'loom-wbm-scroll', 'aria-label': '条目列表', tabindex: '0' });
+    nodes.list.addEventListener('scroll', renderWindow);
+    const editor = nodes.editor = element('div', '', layout, { class: 'loom-wbm-column loom-wbm-editor' });
+    nodes.selection = element('strong', '选择一个条目', editor, { tabindex: '-1' });
+    nodes.fields = mountEntryEditor(editor, changeDraft);
+    nodes.save = action('保存', editor, () => void saveEntry());
+    nodes.discard = action('撤销未保存修改', editor, () => { if (!saving) selectEntry(selectedUid, true); });
+    nodes.status = element('footer', '', panel, { class: 'wbm-status', role:'status','aria-live':'polite' });
+    const help = element('details', '', panel, { class: 'loom-wbm-help' });
+    element('summary', '搜索与排序说明', help);
+    element('small', '搜索覆盖名称、关键词、完整正文及 UID。所有排序均启用优先；无创建时间的旧条目按 UID 估计先后，不代表真实日期。仅调整显示顺序。', help);
+    panel.addEventListener('keydown', event => { if (event.key === 'Escape') { hidePanel(); } });
+    if (globalThis.ResizeObserver) { resizeObserver = new ResizeObserver(renderWindow); resizeObserver.observe(nodes.list); }
+    updateEditor(); renderBooks(); renderGroupControls(); renderEntries(); updateNavigation(); status('选择一本世界书开始。');
 }
-
-function renderPanel() {
-    document.getElementById(PANEL_ID)?.remove();
-    const container = document.createElement('div');
-    container.id = PANEL_ID;
-    container.style.cssText = [
-        // Fits a phone and avoids bottom-anchoring, which a transformed root breaks.
-        'position:fixed', 'right:16px', 'top:64px', 'width:min(480px, calc(100vw - 32px))',
-        'max-height:calc(100vh - 160px)', 'max-height:calc(100dvh - 160px)',
-        'overflow:auto', 'z-index:30000', 'padding:12px', 'border-radius:12px', 'box-sizing:border-box',
-        'border:1px solid var(--SmartThemeBorderColor, #777)',
-        'background:var(--SmartThemeBlurTintColor, #1e1e1e)',
-        'display:none', 'box-shadow:0 4px 16px rgba(0,0,0,.4)',
-    ].join(';');
-    document.body.append(container);
-    document.getElementById('loom_wbm_style')?.remove();
-    const style = document.createElement('style');
-    style.id = 'loom_wbm_style';
-    style.textContent = `
-        #${PANEL_ID} .loom-row { flex-wrap:wrap; min-width:0; }
-        #${PANEL_ID} .loom-column, #${PANEL_ID} .loom-field { min-width:0; }
-        #${PANEL_ID} .loom-input, #${PANEL_ID} .loom-select, #${PANEL_ID} .loom-textarea { min-width:0; width:100%; box-sizing:border-box; }
-        #${PANEL_ID} .loom-button { min-height:32px; padding:5px 9px; }
-        #${PANEL_ID} .loom-text { overflow-wrap:anywhere; }
-        #${PANEL_ID} .wbm-title { flex:1; font-weight:600; }
-        #${PANEL_ID} .wbm-book-list { max-height:310px; overflow:auto; overscroll-behavior:contain; }
-        #${PANEL_ID} .wbm-book-row { padding:6px 0; border-bottom:1px solid var(--SmartThemeBorderColor,#555); }
-        #${PANEL_ID} .wbm-book-row .loom-toggle { flex:1 1 180px; min-width:0; min-height:32px; }
-        #${PANEL_ID} .wbm-book-row .loom-toggle span { overflow-wrap:anywhere; }
-        #${PANEL_ID} .wbm-status { font-size:0.9em; opacity:0.9; }
-        #${PANEL_ID} .wbm-group-box { padding:10px; border:1px solid var(--SmartThemeBorderColor,#555); border-radius:8px; }
-        @media(max-width:600px), (pointer:coarse) {
-            #${PANEL_ID} .loom-button, #${PANEL_ID} .loom-input, #${PANEL_ID} .loom-select, #${PANEL_ID} .loom-toggle { min-height:44px; }
-            #${PANEL_ID} .wbm-book-row .loom-toggle { flex-basis:100%; min-height:44px; }
+function mobile() { return (document.defaultView?.innerWidth ?? 1024) <= 650; }
+function updateNavigation() {
+    if (!nodes.nav) return;
+    const small = mobile();
+    for (const [node, name] of [[nodes.bookCol, 'books'], [nodes.listCol, 'entries'], [nodes.editor, 'editor']]) node.hidden = small && pane !== name;
+    nodes.nav.hidden = !small;
+    nodes.back.hidden = pane === 'books';
+    nodes.back.textContent = pane === 'editor' ? '返回条目' : '更换世界书';
+    nodes.location.textContent = pane === 'books' ? '世界书' : selectedBook + (pane === 'editor' ? ' · 编辑' : ' · 条目');
+    nodes.resume.hidden = !draft || pane === 'editor';
+    panel.dataset.pane = pane;
+}
+function showPane(next) {
+    pane = next; updateNavigation(); renderWindow();
+    if (panel.hidden) return;
+    // Never restore list focus into a pane that has just become hidden.
+    const target = mobile() ? (pane === 'books' ? nodes.location : pane === 'entries' ? nodes.list : nodes.selection) : nodes.bookSearch;
+    target?.focus({ preventScroll: true });
+}
+function hidePanel(focus = true) {
+    if (!panel) return;
+    document.activeElement && panel.contains(document.activeElement) && document.activeElement.blur();
+    panel.hidden = true; panel.style.display = 'none';
+    stopViewport?.(); stopViewport = null;
+    if (focus) launcher?.focus({ preventScroll: true });
+}
+function watchViewport() {
+    stopViewport?.();
+    const win = document.defaultView, viewport = win.visualViewport;
+    const scrollX = win.scrollX, scrollY = win.scrollY;
+    const html = document.documentElement, body = document.body;
+    const oldHtmlOverflow = html.style.overflow, oldBodyOverflow = body.style.overflow;
+    html.style.overflow = 'hidden'; body.style.overflow = 'hidden';
+    const sync = () => {
+        if (!panel || panel.hidden) return;
+        const height = Number(viewport?.height) || win.innerHeight;
+        panel.dataset.compact = String(height < 500);
+        panel.style.setProperty('--wbm-vv-height', height + 'px');
+        panel.style.setProperty('--wbm-vv-top', Math.max(0, Number(viewport?.offsetTop) || 0) + 'px');
+        updateNavigation(); renderWindow();
+        if (panel.contains(document.activeElement) && document.activeElement.closest('[hidden]')) {
+            const target = pane === 'books' ? nodes.location : pane === 'entries' ? nodes.list : nodes.selection;
+            target.focus({ preventScroll: true });
         }
-    `;
-    document.head.append(style);
-
-    view = globalThis.LoomUI.createView(extensionId, { target: container, root: buildTree() });
-}
-
-/** Rebuild the whole tree: every interaction already went through `change`/click. */
-function refresh() {
-    try {
-        view?.setRoot(buildTree());
-    } catch {
-        // A destroyed view must not break the extension.
-    }
-}
-
-function rangeLabel() {
-    if (state.total === 0) return '0 / 0';
-    const start = state.offset + 1;
-    const end = state.offset + state.entries.length;
-    return `${start}–${end} / ${state.total}`;
-}
-
-function text(value, className = '') {
-    return { component: 'text', className, props: { text: value } };
-}
-
-function button(label, click, disabled = false) {
-    return { component: 'button', props: { label, disabled: state.busy || disabled }, on: { click } };
-}
-
-function field(label, control) {
-    return { component: 'field', props: { label }, children: [control] };
-}
-
-function selectedGroup() {
-    return state.groups.groups.find(group => group.id === state.groupId);
-}
-
-function buildTree() {
-    return { component: 'column', props: { gap: 10 }, children: [
-        { component: 'row', props: { gap: 6 }, children: [
-            text('世界书管理器', 'wbm-title'),
-            button('刷新', () => void loadBooks()),
-            button('关闭', () => { document.getElementById(PANEL_ID).style.display = 'none'; }),
-        ] },
-        { component: 'row', props: { gap: 6 }, children: [
-            button('世界书管理', () => { state.mode = 'manage'; refresh(); }),
-            button('条目编辑', () => { state.mode = 'editor'; refresh(); }),
-        ] },
-        ...(state.mode === 'manage' ? buildManagementTree() : [buildEditorTree()]),
-    ] };
-}
-
-function buildManagementTree() {
-    const group = selectedGroup();
-    const query = state.bookQuery.toLocaleLowerCase();
-    const books = state.books.filter(name => name.toLocaleLowerCase().includes(query));
-    const missing = group?.books.filter(name => !state.books.includes(name)) ?? [];
-    return [
-        text(`全局启用 ${state.names.length} / ${state.books.length} 本。角色、聊天及人设绑定独立生效。`),
-        { component: 'column', className: 'wbm-group-box', props: { gap: 8 }, children: [
-            field('场景分组', {
-                component: 'select', className: 'wbm-group-select',
-                props: { disabled: state.busy, value: state.groupId, options: [
-                    { value: '', label: '选择一个场景分组' },
-                    ...state.groups.groups.map(item => ({ value: item.id, label: `${item.name} · ${item.books.length} 本` })),
-                ] },
-                on: { change: event => {
-                    state.groupId = event.payload.value;
-                    state.groupName = selectedGroup()?.name ?? '';
-                    refresh();
-                } },
-            }),
-            { component: 'row', props: { gap: 6 }, children: [
-                button('切换到此组', () => void applyGroup('replace'), !group || !state.selectionReady),
-                button('启用整组', () => void applyGroup('enable'), !group || !state.selectionReady),
-                button('关闭整组', () => void applyGroup('disable'), !group || !state.selectionReady),
-            ] },
-            text(group
-                ? `切换会替换全部全局启用；启用/关闭整组保留其他世界书。${group.books.length ? '' : '此组为空，切换将清空全局启用。'}`
-                : '输入名称，用当前全局启用创建分组；也可用书目右侧按钮调整成员。'),
-            field('分组名称', { component: 'input', className: 'wbm-group-name',
-                props: { value: state.groupName, placeholder: '如：日常 / 战斗 / 某个角色', disabled: state.busy },
-                on: { change: event => { state.groupName = event.payload.value; } } }),
-            { component: 'row', props: { gap: 6 }, children: [
-                button('新建分组', () => void editGroup('create'), !state.selectionReady),
-                button('重命名', () => void editGroup('rename'), !group),
-                button('保存当前启用', () => void editGroup('capture'), !group || !state.selectionReady),
-                button('删除分组', () => void editGroup('remove'), !group),
-            ] },
-            ...missing.map(name => ({ component: 'row', key: `missing:${name}`, props: { gap: 6 }, children: [
-                text(`已失效：${name}`), button('移出分组', () => void toggleMember(name)),
-            ] })),
-        ] },
-        field('搜索世界书', { component: 'input', className: 'wbm-book-search',
-            props: { value: state.bookQuery, placeholder: '按书名筛选', disabled: state.busy },
-            on: { change: event => { state.bookQuery = String(event.payload.value ?? '').trim(); refresh(); } } }),
-        { component: 'column', className: 'wbm-book-list', props: { gap: 0 }, children: books.length
-            ? books.map(name => ({ component: 'row', className: 'wbm-book-row', key: `book:${name}`, props: { gap: 6 }, children: [
-                { component: 'toggle', props: { label: name, checked: state.names.includes(name), disabled: state.busy || !state.selectionReady },
-                    on: { change: event => void toggleBook(name, event.payload.checked) } },
-                button('编辑', () => { state.mode = 'editor'; void selectBook(name); }),
-                ...(group ? [button(group.books.includes(name) ? '移出分组' : '加入分组', () => void toggleMember(name))] : []),
-            ] })) : [text(state.books.length ? '没有匹配的世界书。' : '没有世界书。')] },
-        text(state.busy ? '处理中…' : state.status, 'wbm-status'),
-    ];
-}
-
-function buildEditorTree() {
-    return {
-        component: 'card',
-        className: 'wbm-editor',
-        props: { title: '世界书管理器', subtitle: '分页与搜索，保存后显示真实结果' },
-        children: [
-            {
-                component: 'column',
-                props: { gap: 6 },
-                children: [
-                    {
-                        component: 'select',
-                        props: {
-                            disabled: state.busy,
-                            options: [{ value: '', label: '选择世界书' }, ...state.books.map(name => ({ value: name, label: name }))],
-                            value: state.book,
-                        },
-                        on: { change: event => void selectBook(event.payload.value) },
-                    },
-                    {
-                        component: 'input',
-                        props: { value: state.query, placeholder: '搜索备注 / 关键词 / 内容', disabled: state.busy },
-                        on: { change: event => void search(event.payload.value) },
-                    },
-                    {
-                        component: 'select',
-                        props: {
-                            disabled: state.busy,
-                            options: [{ value: '', label: '选择条目' }, ...state.entries.map(entry => ({
-                                value: String(entry.uid),
-                                label: `${entry.uid} · ${entry.comment || '(无备注)'}`,
-                            }))],
-                            value: state.uid === null ? '' : String(state.uid),
-                        },
-                        on: { change: event => void selectEntry(event.payload.value) },
-                    },
-                    {
-                        component: 'row',
-                        props: { gap: 6 },
-                        children: [
-                            button('上一页', () => void goPage(-1), state.offset === 0),
-                            button('下一页', () => void goPage(1), !state.hasMore),
-                            { component: 'text', props: { text: rangeLabel() } },
-                        ],
-                    },
-                    {
-                        component: 'row',
-                        props: { gap: 6 },
-                        children: [
-                            {
-                                component: 'input',
-                                props: { value: state.comment, placeholder: '备注（comment）', disabled: state.busy },
-                                on: { change: event => { state.comment = event.payload.value; } },
-                            },
-                            {
-                                component: 'toggle',
-                                props: { checked: state.enabled, label: '启用条目', disabled: state.busy },
-                                on: { change: event => { state.enabled = event.payload.checked; } },
-                            },
-                        ],
-                    },
-                    {
-                        component: 'textarea',
-                        props: { value: state.content, placeholder: '条目内容（content）', rows: 10, disabled: state.busy },
-                        on: { change: event => { state.content = event.payload.value; } },
-                    },
-                    {
-                        component: 'row',
-                        props: { gap: 6 },
-                        children: [
-                            text(state.status, 'wbm-status'),
-                            button('保存', () => void saveEntry(), state.uid === null),
-                        ],
-                    },
-                ],
-            },
-        ],
+    };
+    win.addEventListener('resize', sync);
+    viewport?.addEventListener('resize', sync); viewport?.addEventListener('scroll', sync);
+    sync();
+    stopViewport = () => {
+        win.removeEventListener('resize', sync);
+        viewport?.removeEventListener('resize', sync); viewport?.removeEventListener('scroll', sync);
+        html.style.overflow = oldHtmlOverflow; body.style.overflow = oldBodyOverflow;
+        panel?.style.removeProperty('--wbm-vv-height'); panel?.style.removeProperty('--wbm-vv-top');
+        if (win.scrollX !== scrollX || win.scrollY !== scrollY) win.scrollTo(scrollX, scrollY);
     };
 }
-
-async function callHost(capabilityId, input, owner = session) {
-    if (!owner || owner !== session) throw new Error('扩展已停止。');
-    const result = await owner.client.call(HOST, capabilityId, input);
-    if (owner !== session) throw new Error('扩展已停止。');
+function canNavigate() {
+    if (saving) { status('正在保存，请稍候。'); return false; }
+    if (mutating) { status('正在更新世界书状态，请稍候。'); return false; }
+    if (dirty) { status('有未保存修改，请先保存或撤销，再切换条目或刷新。'); return false; }
+    return true;
+}
+function selectedGroup() { return groups.groups.find(group => group.id === groupId); }
+function renderGroupControls() {
+    if (!nodes.groupSelect) return;
+    const group = selectedGroup();
+    const options = [['', '选择一个场景分组'], ...groups.groups.map(item => [item.id, item.name + ' · ' + item.books.length + ' 本'])];
+    nodes.groupSelect.replaceChildren(...options.map(([value, label]) => {
+        const option = element('option', label, null, { value }); option.value = value; return option;
+    }));
+    nodes.groupSelect.value = groupId;
+    nodes.groupName.value = groupName;
+    nodes.groupHint.textContent = group
+        ? '全局启用 ' + selectedWorlds.length + ' / ' + books.length + ' 本。切换替换全部选择，启用/关闭保留组外书目。' + (group.books.length ? '' : '此组为空，切换将清空全局启用。')
+        : '全局启用 ' + selectedWorlds.length + ' / ' + books.length + ' 本。新建分组会保存当前启用集合。';
+    const missing = group?.books.filter(name => !books.includes(name)) ?? [];
+    nodes.groupStatus.replaceChildren();
+    for (const name of missing) {
+        const row = element('div', '', nodes.groupStatus, { class: 'wbm-missing-row' });
+        element('span', '已失效：' + name, row);
+        action('移出分组', row, () => void toggleMember(name));
+    }
+    for (const node of [nodes.groupSelect, nodes.groupName, nodes.switchGroup, nodes.enableGroup, nodes.disableGroup,
+        nodes.renameGroup, nodes.captureGroup, nodes.removeGroup, nodes.createGroup]) node.disabled = saving || loading;
+    for (const node of [nodes.groupSelect, nodes.groupName, nodes.switchGroup, nodes.enableGroup, nodes.disableGroup,
+        nodes.renameGroup, nodes.captureGroup, nodes.removeGroup, nodes.createGroup]) node.disabled ||= mutating;
+    nodes.switchGroup.disabled ||= !group;
+    nodes.enableGroup.disabled ||= !group;
+    nodes.disableGroup.disabled ||= !group;
+    nodes.renameGroup.disabled ||= !group;
+    nodes.captureGroup.disabled ||= !group;
+    nodes.removeGroup.disabled ||= !group;
+}
+function renderBooks() {
+    const visible = filterBooks(books, bookQuery); nodes.books.replaceChildren();
+    nodes.bookCount.textContent = selectedWorlds.length + ' 本全局启用 · 显示 ' + visible.length + ' / ' + books.length + ' 本';
+    for (const name of visible) {
+        const row = element('div', '', nodes.books, { class: 'wbm-book-row', 'data-book': name });
+        const label = element('label', '', row);
+        element('span', name, label);
+        const toggle = element('input', '', label, { type: 'checkbox', 'aria-label': '全局启用 ' + name });
+        toggle.checked = selectedWorlds.includes(name); toggle.disabled = mutating || loading;
+        toggle.addEventListener('change', () => void toggleBook(name, toggle.checked));
+        const edit = action('编辑', row, () => { if (name === selectedBook) { showPane('entries'); return; } if (canNavigate()) void loadBook(name); });
+        edit.title = name; edit.dataset.book = name; edit.setAttribute('aria-pressed', String(name === selectedBook));
+        if (name === selectedBook) edit.className = 'loom-wbm-selected';
+        const group = selectedGroup();
+        if (group) action(group.books.includes(name) ? '移出分组' : '加入分组', row, () => void toggleMember(name));
+    }
+    if (!visible.length) element('small', '没有匹配的世界书', nodes.books);
+    renderGroupControls();
+}
+function renderEntries(reset = false) {
+    filtered = visibleEntries(entries, { query, enabled, sort });
+    nodes.count.textContent = filtered.length + ' / ' + entries.length + ' 条';
+    if (reset) nodes.list.scrollTop = 0;
+    renderWindow();
+}
+function renderWindow() {
+    if (!nodes.list) return;
+    const list = nodes.list, scroll = list.scrollTop;
+    const focusedUid = list.contains(document.activeElement) ? document.activeElement.dataset.uid : null;
+    const start = Math.max(0, Math.floor(scroll / ROW_HEIGHT) - 5);
+    const end = Math.min(filtered.length, start + Math.ceil((list.clientHeight || 480) / ROW_HEIGHT) + 12);
+    const fragment = document.createDocumentFragment();
+    const top = element('div', '', fragment); top.style.height = (start * ROW_HEIGHT) + 'px';
+    for (const entry of filtered.slice(start,end)) {
+        const button = action((entry.enabled ? '● ' : '○ ') + entryTitle(entry), fragment, () => selectEntry(entry.uid));
+        button.className = 'loom-wbm-entry' + (entry.uid === selectedUid ? ' loom-wbm-selected' : '');
+        button.dataset.uid = entry.uid; button.title = entryTitle(entry);
+        button.setAttribute('aria-pressed', String(entry.uid === selectedUid));
+        element('small', 'UID ' + entry.uid + ' · 深度 ' + entry.depth + (entry.createdTime === null ? ' · 时间未知' : ' · ' + new Date(entry.createdTime).toLocaleDateString()), button);
+    }
+    const bottom = element('div', '', fragment); bottom.style.height = ((filtered.length - end) * ROW_HEIGHT) + 'px';
+    if (!filtered.length) element('p', loading ? '正在加载…' : '没有匹配的条目', fragment);
+    list.replaceChildren(fragment); list.scrollTop = scroll;
+    if (focusedUid && !nodes.listCol.hidden) { const button = [...list.querySelectorAll('button')].find(node => node.dataset.uid === focusedUid); (button || list).focus({preventScroll:true}); }
+}
+function updateEditor() {
+    const entry = entries.find(item => item.uid === selectedUid);
+    nodes.selection.textContent = entry ? entryTitle(entry) + ' · UID ' + entry.uid : '选择一个条目';
+    nodes.fields.sync(draft, saving);
+    nodes.save.disabled = !draft || saving || !dirty || Object.keys(draftPatch(draft).errors).length > 0;
+    nodes.discard.disabled = saving || !dirty;
+    updateNavigation();
+}
+function changeDraft(key, value) {
+    if (!draft || saving) return;
+    draft.values[key] = value;
+    const result = nodes.fields.validate(draft);
+    dirty = result.dirty;
+    nodes.save.disabled = !dirty || Object.keys(result.errors).length > 0; nodes.discard.disabled = !dirty;
+    status(Object.values(result.errors)[0] || (dirty ? '有未保存修改。' : '没有未保存修改。'));
+}
+function selectEntry(uid, discard = false) {
+    if (!discard && uid === selectedUid && draft) { showPane('editor'); return; }
+    if (!discard && !canNavigate()) return;
+    const entry = entries.find(item => item.uid === uid);
+    selectedUid = entry?.uid ?? null;
+    draft = entry ? createEntryDraft(entry) : null;
+    dirty = false; updateEditor(); renderWindow(); if (entry) showPane('editor'); status(entry ? '条目 ' + uid + ' 已载入。' : '选择一个条目。');
+}
+async function host(capability, data, caller = owner, capabilityClient = client) {
+    if (!caller || caller !== owner || !capabilityClient) throw new Error('扩展已停止。');
+    const target = capability === 'worlds.entry.update' ? caller : 'loom-host';
+    const result = await capabilityClient.call(target, capability, data);
+    if (caller !== owner) throw new Error('扩展已停止。');
     if (!result.success) {
-        const error = result.error ?? {};
-        if (error.code === 'PERMISSION_DENIED') {
-            const permission = capabilityId === 'worlds.selection.set' ? 'host.worldinfo.manage' : 'host.worldinfo.write';
-            throw new Error(`没有写入权限：请先在 Loom 面板授权 ${permission}。`);
+        const code = result.error?.code ?? 'ERROR';
+        let message = result.error?.message ?? '调用失败';
+        if (code === 'PERMISSION_DENIED') {
+            const permission = capability === 'worlds.selection.set' ? 'host.worldinfo.manage' : 'host.worldinfo.write';
+            message = '没有写入权限：请先在 Loom 面板授权 ' + permission + '。';
         }
-        throw new Error(`${error.code ?? 'ERROR'}: ${error.message ?? '调用失败'}`);
+        throw new Error(code + ': ' + message);
     }
     return result.data;
 }
-
 async function loadBooks() {
-    return perform(async owner => {
-        state.books = await callHost('worlds.list', null, owner);
-        state.selectionReady = false;
-        const selection = await callHost('worlds.selection.get', null, owner);
-        state.names = selection.names;
-        state.selectionReady = true;
-        state.status = state.books.length ? `共 ${state.books.length} 本世界书。` : '没有世界书。';
+    const ticket = ++booksGeneration;
+    try {
+        const [listed, selection] = await Promise.all([host('worlds.list', null), host('worlds.selection.get', null)]);
+        if (ticket !== booksGeneration || !owner) return;
+        books = listed; selectedWorlds = selection.names; groups = normalizeGroups(client.getState(GROUP_KEY));
+        if (!selectedGroup()) { groupId = ''; groupName = ''; }
+        else groupName = selectedGroup().name;
+        renderBooks(); renderGroupControls();
+    }
+    catch (error) { if (ticket === booksGeneration && owner) status(error.message); }
+}
+async function mutate(action) {
+    if (!owner || mutating || saving) return;
+    const activation = owner, capabilityClient = client;
+    mutating = true; renderBooks();
+    try { await action(activation, capabilityClient); }
+    catch (error) { if (activation === owner) status(error.message); }
+    finally { if (activation === owner) { mutating = false; renderBooks(); } }
+}
+async function writeSelection(names, activation, capabilityClient) {
+    const result = await host('worlds.selection.set', { names }, activation, capabilityClient);
+    selectedWorlds = result.names;
+}
+function toggleBook(name, active) {
+    return mutate(async (activation, capabilityClient) => {
+        const current = (await host('worlds.selection.get', null, activation, capabilityClient)).names;
+        await writeSelection(active ? [...new Set([...current, name])] : current.filter(item => item !== name), activation, capabilityClient);
+        status('已' + (active ? '全局启用' : '从全局关闭') + '「' + name + '」。');
     });
 }
-
-/** One user mutation at a time; a retired activation cannot update a new view. */
-async function perform(action) {
-    if (!session || state.busy) return;
-    const owner = session;
-    state.busy = true;
-    refresh();
-    try { await action(owner); }
-    catch (error) { if (owner === session) state.status = error.message; }
-    finally { if (owner === session) { state.busy = false; refresh(); } }
-}
-
-async function writeSelection(names, owner) {
-    const result = await callHost('worlds.selection.set', { names }, owner);
-    state.names = result.names;
-    state.selectionReady = true;
-}
-
-async function toggleBook(name, enabled) {
-    return perform(async owner => {
-        const current = (await callHost('worlds.selection.get', null, owner)).names;
-        await writeSelection(enabled ? [...new Set([...current, name])] : current.filter(item => item !== name), owner);
-        state.status = `已${enabled ? '全局启用' : '从全局关闭'}「${name}」。`;
+function applyGroup(mode) {
+    const id = groupId;
+    return mutate(async (activation, capabilityClient) => {
+        const group = groups.groups.find(item => item.id === id);
+        if (!group) throw new Error('该分组已不存在，请重新选择。');
+        const current = (await host('worlds.selection.get', null, activation, capabilityClient)).names;
+        books = await host('worlds.list', null, activation, capabilityClient);
+        const names = groupSelection({ current, members: group.books, available: books, mode });
+        await writeSelection(names, activation, capabilityClient);
+        const label = mode === 'replace' ? '已切换到' : mode === 'enable' ? '已启用整组' : '已关闭整组';
+        status(label + '「' + group.name + '」，全局启用 ' + selectedWorlds.length + ' 本。');
     });
 }
-
-async function applyGroup(mode) {
-    const group = selectedGroup();
-    if (!group) return;
-    return perform(async owner => {
-        const current = (await callHost('worlds.selection.get', null, owner)).names;
-        state.books = await callHost('worlds.list', null, owner);
-        const names = groupSelection({ current, members: group.books, available: state.books, mode });
-        await writeSelection(names, owner);
-        state.status = `${mode === 'replace' ? '已切换到' : mode === 'enable' ? '已启用整组' : '已关闭整组'}「${group.name}」，全局启用 ${state.names.length} 本。`;
-    });
+function saveGroups(next, capabilityClient) {
+    capabilityClient.setState(GROUP_KEY, next);
+    groups = next;
 }
-
-function saveGroups(next, owner) {
-    // Core's owned state is persisted by the Host settings store. This is not a
-    // separate browser database and needs no additional settings-write grant.
-    owner.client.setState(GROUP_KEY, next);
-    state.groups = next;
-}
-
-async function editGroup(action) {
-    return perform(async owner => {
+function editGroup(actionName) {
+    return mutate(async (activation, capabilityClient) => {
         const group = selectedGroup();
-        if (action === 'create') {
-            const names = (await callHost('worlds.selection.get', null, owner)).names;
-            const id = `group-${globalThis.crypto.randomUUID()}`;
-            saveGroups(createGroup(state.groups, { id, name: state.groupName, books: names }), owner);
-            state.groupId = id;
-        } else if (group && action === 'rename') {
-            saveGroups(updateGroup(state.groups, group.id, { name: state.groupName }), owner);
-        } else if (group && action === 'capture') {
-            const names = (await callHost('worlds.selection.get', null, owner)).names;
-            saveGroups(updateGroup(state.groups, group.id, { books: names }), owner);
-        } else if (group && action === 'remove') {
-            saveGroups(removeGroup(state.groups, group.id), owner);
-            state.groupId = '';
+        if (actionName === 'create') {
+            const names = (await host('worlds.selection.get', null, activation, capabilityClient)).names;
+            const id = 'group-' + globalThis.crypto.randomUUID();
+            saveGroups(createGroup(groups, { id, name: groupName, books: names }), capabilityClient);
+            groupId = id;
+        } else if (group && actionName === 'rename') {
+            saveGroups(updateGroup(groups, group.id, { name: groupName }), capabilityClient);
+        } else if (group && actionName === 'capture') {
+            const names = (await host('worlds.selection.get', null, activation, capabilityClient)).names;
+            saveGroups(updateGroup(groups, group.id, { books: names }), capabilityClient);
+        } else if (group && actionName === 'remove') {
+            saveGroups(removeGroup(groups, group.id), capabilityClient); groupId = '';
         } else return;
-        state.groupName = selectedGroup()?.name ?? '';
-        state.status = action === 'remove' ? '分组已删除，当前启用保持；随酒馆设置自动保存。' : `分组「${selectedGroup().name}」已更新，随酒馆设置自动保存。`;
+        groupName = selectedGroup()?.name ?? '';
+        status(actionName === 'remove' ? '分组已删除，当前启用保持；随酒馆设置自动保存。' : '分组「' + selectedGroup().name + '」已更新，随酒馆设置自动保存。');
     });
 }
-
-async function toggleMember(name) {
-    return perform(owner => {
+function toggleMember(name) {
+    return mutate(() => {
         const group = selectedGroup();
         if (!group) return;
-        const books = group.books.includes(name) ? group.books.filter(item => item !== name) : [...group.books, name];
-        saveGroups(updateGroup(state.groups, group.id, { books }), owner);
-        state.status = `分组「${group.name}」已更新为 ${books.length} 本，当前启用保持。`;
+        const members = group.books.includes(name) ? group.books.filter(item => item !== name) : [...group.books, name];
+        saveGroups(updateGroup(groups, group.id, { books: members }), client);
+        status('分组「' + group.name + '」已更新为 ' + members.length + ' 本，当前启用保持。');
     });
 }
-
-async function loadEntries(owner, { silent = false } = {}) {
-    if (!state.book) {
-        state.entries = [];
-        state.total = 0;
-        state.hasMore = false;
-        return;
-    }
-    const page = await callHost('worlds.entries', {
-            name: state.book,
-            limit: PAGE_SIZE,
-            offset: state.offset,
-            ...(state.query ? { query: state.query } : {}),
-        }, owner);
-        state.entries = page.entries;
-        state.total = page.total;
-        state.hasMore = page.hasMore;
-        // A caller that already has something to say (e.g. "saved") keeps its
-        // status; reloading the page must not overwrite the outcome of the write.
-        if (!silent) {
-            state.status = state.query
-                ? `搜索「${state.query}」：${page.total} 条。`
-                : `已载入 ${page.total} 个条目。`;
-        }
+async function loadBook(name) {
+    const ticket = ++generation; selectedBook = name; selectedUid = null; draft = null; dirty = false;
+    showPane('entries');
+    entries = []; loading = true; renderBooks(); renderEntries(true); updateEditor(); status('正在载入「' + name + '」…');
+    try {
+        const result = await host('worlds.export', {name});
+        if (ticket !== generation || !owner) return;
+        entries = entriesFromBook(result.data); status('已载入「' + name + '」：' + entries.length + ' 条。');
+    } catch (error) { if (ticket === generation && owner) status(error.message); }
+    finally { if (ticket === generation && owner) { loading = false; renderEntries(true); } }
 }
-
-async function selectBook(name) {
-    return perform(async owner => {
-    state.book = name;
-    state.uid = null;
-    state.offset = 0;
-    state.query = '';
-    state.entries = [];
-    state.total = 0;
-    state.content = '';
-    state.comment = '';
-    state.cacheBook = '';
-    state.cache = {};
-    await loadEntries(owner);
-    });
-}
-
-async function search(value) {
-    return perform(async owner => {
-    state.query = String(value ?? '').trim();
-    state.offset = 0;
-    await loadEntries(owner);
-    });
-}
-
-async function goPage(direction) {
-    return perform(async owner => {
-    const next = state.offset + direction * PAGE_SIZE;
-    if (next < 0) return;
-    state.offset = next;
-    await loadEntries(owner);
-    });
-}
-
-async function ensureCache(owner) {
-    if (state.cacheBook === state.book) return;
-    // Full content is only needed once an entry is selected; the list itself is
-    // served by worlds.entries, which truncates for display.
-    const exported = await callHost('worlds.export', { name: state.book }, owner);
-    state.cache = exported.data?.entries ?? {};
-    state.cacheBook = state.book;
-}
-
-async function selectEntry(value) {
-    return perform(async owner => {
-    const uid = Number(value);
-    state.uid = String(value ?? '') !== '' && Number.isSafeInteger(uid) && uid >= 0 ? uid : null;
-    state.content = '';
-    state.comment = '';
-    if (state.uid !== null) {
-        await ensureCache(owner);
-        const entry = state.cache[String(state.uid)];
-        if (entry) {
-            state.content = String(entry.content ?? '');
-            state.comment = String(entry.comment ?? '');
-            state.enabled = entry.disable !== true;
-            state.status = `条目 ${state.uid} 已载入。`;
-        } else { state.uid = null; throw new Error('该条目已不存在，请刷新。'); }
-    }
-    });
-}
-
 async function saveEntry() {
-    return perform(async owner => {
-    if (state.uid === null) {
-        state.status = '先选择一个条目。';
-        return;
-    }
-        await callHost('worlds.entry.update', {
-            name: state.book,
-            uid: String(state.uid),
-            patch: { content: state.content, comment: state.comment, enabled: state.enabled },
-        }, owner);
-        state.cache[String(state.uid)] = {
-            ...(state.cache[String(state.uid)] ?? {}),
-            content: state.content,
-            comment: state.comment,
-            disable: !state.enabled,
-        };
-        await loadEntries(owner, { silent: true });
-        state.status = `条目 ${state.uid} 已保存。`;
-    });
+    if (!draft || saving || !dirty) return;
+    const result = nodes.fields.validate(draft);
+    if (Object.keys(result.errors).length) { status(Object.values(result.errors)[0]); return; }
+    const name = selectedBook, uid = selectedUid, patch = result.patch, ticket = generation;
+    saving = true; updateEditor(); status('正在保存…');
+    try {
+        await host('worlds.entry.update', {name,uid,patch});
+        if (ticket !== generation || !owner) return;
+        entries = entriesFromBook({entries:Object.fromEntries(entries.map(entry => {
+            if (entry.uid !== uid) return [entry.uid, entry];
+            const updated = {...entry}; applyEntryPatch(updated, patch); return [entry.uid, updated];
+        }))});
+        draft = createEntryDraft(entries.find(entry => entry.uid === uid));
+        dirty = false; status('条目 ' + uid + ' 已保存。'); renderEntries();
+    } catch (error) { if (ticket === generation && owner) status(error.message); }
+    finally { if (ticket === generation && owner) { saving = false; updateEditor(); } }
 }

@@ -326,7 +326,7 @@ const { id, status } = globalThis.LoomUI.registerExternal({
 
 ## 11. 完整例子
 
-`extensions/hello-loom/` 是最小可用包；`extensions/world-book-manager/` 演示了权限申请、宿主读写、LoomUI 界面、分页/搜索与错误处理，并通过 `groups.js` 保存和计算场景分组。世界书管理器 0.2.0 的全局整书开关使用 `worlds.selection.get/set`，条目开关仍使用 `worlds.entry.update`；[操作指南](world-book-manager.md)说明两者作用范围及持久化边界。
+`extensions/hello-loom/` 是最小可用包；`extensions/world-book-manager/` 演示了公共能力调用、扩展自注册写能力、完整原生条目编辑、搜索/排序、全局书目选择和分组状态。世界书管理器 0.4.1 使用 `worlds.selection.get/set` 控制整书全局选择，并在自身 provider 注册 40 字段 `worlds.entry.update`；Host 通用 provider 仍保留八字段合同。分组由 `groups.js` 管理，并保存在 owned state；[操作指南](world-book-manager.md)说明权限、字段和持久化边界。
 
 世界书管理器的两个容易踩的点，也写在代码注释里：
 

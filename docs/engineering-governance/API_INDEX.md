@@ -204,12 +204,14 @@ Whole-book lifecycle (destructive, hence a separate permission):
 - `create` validates the name before any request (≤ 80 chars, no path/filename characters, since the name becomes a filename), refuses a case-insensitive existing name (`CHARACTER_EXISTS`, `details.avatar`), accepts the same initial-field whitelist as `characters.update`, refreshes `getCharacters()` and requires the new card to be listed (`CHARACTER_CREATE_FAILED`).
 - `remove` requires `confirm` to echo the avatar filename **or** the character name (`CONFIRMATION_REQUIRED`, `details.avatar`/`details.name`), refuses the currently open character (`CHARACTER_IN_USE`, because the host reloads the chat area mid-call), and deletes with `delete_chats: false` — the card goes, the conversations stay. A card still listed after deletion is `CHARACTER_REMOVE_FAILED`.
 
-`worlds.entry.update` is the world-book write contract:
+`worlds.entry.update` is the world-book write contract. Capability identity includes both provider extension ID and capability ID, so an extension may publish a domain-specific provider without widening the Host contract:
 
-- The caller patches fields (`content`, `comment`, `keys`, `secondaryKeys`, `enabled`, `constant`, `selective`, `order`) and never supplies a whole book. Unknown patch fields fail with `INVALID_INPUT` instead of being ignored.
-- The adapter re-reads the book, applies the patch, and saves with `immediately = true`, so a resolved success means SillyTavern accepted the write rather than queued a debounce.
+- `loom-host:worlds.entry.update` remains the general eight-field contract (`content`, `comment`, `keys`, `secondaryKeys`, `enabled`, `constant`, `selective`, `order`). Its caller patches fields and never supplies a whole book; unknown patch fields fail with `INVALID_INPUT` instead of being ignored.
+- The bundled world-book-manager 0.4.1 separately registers `world-book-manager:worlds.entry.update` with a strict 40-field native settings contract. Its editor calls that provider through the public capability executor and still requires `host.worldinfo.write`; other Host callers and their eight-field contract are unchanged. Field mapping is documented in [NATIVE_FIELDS.md](../../extensions/world-book-manager/NATIVE_FIELDS.md).
+- Both adapters re-read and clone the book, apply only submitted fields, and save with `immediately = true`, so a resolved success means SillyTavern accepted the write rather than queued a debounce.
 - **Last write wins.** There are no version tokens yet, so a concurrent editor can overwrite a field the caller did not patch. A future revision should add an entry revision token before multi-editor flows are supported.
 - `enabled` maps onto SillyTavern's inverted `disable` flag; fields outside the patch are untouched.
+- The bundled manager maps `keys`/`secondaryKeys` to native `key`/`keysecondary`; its full native contract also protects UID/hash/display internals and unknown plugin fields. Unchanged absent/nullable values are not emitted in a patch. Deactivation during a pending load cancels that write; a submitted native save cannot be rolled back by the extension.
 - An empty patch returns `updated: []` without touching the book. A missing or empty book fails with `WORLD_NOT_FOUND` (SillyTavern answers an unknown name with no entries), a missing entry with `ENTRY_NOT_FOUND`, and a host without `loadWorldInfo`/`saveWorldInfo` with `HOST_UNSUPPORTED`.
 
 `worlds.entry.create` / `worlds.entry.remove` complete the entry lifecycle:

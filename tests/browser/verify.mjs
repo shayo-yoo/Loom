@@ -1582,8 +1582,8 @@ const WBM_GROUP_BOOK = fixtureName('wbm_group');
 const WBM_OUTSIDE_BOOK = fixtureName('wbm_outside');
 
 async function probeWorldBookManager(cdp) {
-    // The bundled manager ships with Loom and is user-visible: it must be active,
-    // open from its launcher, list a real book, and save an edit through its UI.
+    // The bundled manager is user-visible: activate it, load a book, search its
+    // complete content, and save an advanced native field through the editor.
     const ready = await cdp.waitFor(
         "return window.Loom?.getExtensionState('world-book-manager')?.state === 'active' ? true : false;",
         SETTLE_TIMEOUT_MS, 'world-book-manager active',
@@ -1599,10 +1599,7 @@ async function probeWorldBookManager(cdp) {
         launcher.button === true && launcher.panel === true && launcher.hidden === true,
         JSON.stringify(launcher));
 
-    // Twelve entries so the manager's page size (8) produces a second page.
     const scratch = await cdp.evaluate(`const Loom = window.Loom;
-        // The install probe reloads the page, which drops dynamically registered
-        // extensions; the harness registers its probe again where needed.
         if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
             Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
         }
@@ -1611,12 +1608,10 @@ async function probeWorldBookManager(cdp) {
         let entriesOk = true;
         for (let index = 0; index < 12; index += 1) {
             const entry = await Loom.executeCapability('loom-host', 'worlds.entry.create',
-                { name: ${JSON.stringify(WBM_BOOK)}, entry: { comment: 'probe entry ' + index, content: 'content ' + index, keys: ['probe'], order: index } },
+                { name: ${JSON.stringify(WBM_BOOK)}, entry: { comment: 'probe entry ' + index, content: 'fulltext content ' + index, keys: ['probe'], order: index } },
                 { caller: 'verify-probe' });
             entriesOk = entriesOk && entry.success === true;
         }
-        // A declared permission is requested at activation; granting it here is
-        // what the user does in the consent prompt.
         Loom.grantPermission('world-book-manager', 'host.worldinfo.write');
         document.getElementById('loom_wbm_button').click();
         return { created: created.success === true, entry: entriesOk, error: created.error?.code ?? null };`);
@@ -1626,6 +1621,7 @@ async function probeWorldBookManager(cdp) {
         books: [WBM_BOOK, WBM_GROUP_BOOK, WBM_OUTSIDE_BOOK], runId: RUN_ID,
         url: ST_URL, hostReady: waitForHostReady,
     });
+
     await cdp.evaluate(`const Loom = window.Loom;
         if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
             Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
@@ -1635,104 +1631,68 @@ async function probeWorldBookManager(cdp) {
         if (panel.style.display === 'none') document.getElementById('loom_wbm_button').click();`);
     await cdp.waitFor(
         `const panel = document.getElementById('loom_wbm_panel');
-        const edit = [...(panel?.querySelectorAll('button') ?? [])].find(button => button.textContent === '条目编辑');
-        return edit && !edit.disabled && panel.querySelector('.wbm-book-row');`,
+        return [...(panel?.querySelectorAll('.wbm-book-row button[data-book]') ?? [])]
+            .find(button => button.dataset.book === ${JSON.stringify(WBM_BOOK)}) || false;`,
         SETTLE_TIMEOUT_MS, 'manager listing loaded after group probe',
     );
     await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        [...panel.querySelectorAll('button')].find(button => button.textContent === '条目编辑')?.click();`);
-
-    let opened = false;
-    let listingDiagnostic = null;
-    try {
-        opened = await cdp.waitFor(
-            `const panel = document.getElementById('loom_wbm_panel');
-            if (!panel) return false;
-            const select = panel.querySelector('select');
-            return select && [...select.options].some(option => option.value === ${JSON.stringify(WBM_BOOK)})
-                ? { options: [...select.options].length } : false;`,
-            SETTLE_TIMEOUT_MS, 'manager listing the scratch book',
-        );
-    } catch (error) {
-        listingDiagnostic = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-            const listed = await window.Loom.executeCapability('loom-host', 'worlds.list', null, { caller: 'verify-probe' });
-            return {
-                error: ${JSON.stringify(error.message)},
-                manager: window.Loom.getExtensionState('world-book-manager'),
-                probe: window.Loom.getExtensionState('verify-probe'),
-                managerGrants: window.Loom.getGrantedPermissions?.('world-book-manager') ?? null,
-                listed: listed.success ? listed.data : listed.error,
-                panel: panel ? { display: panel.style.display, text: panel.textContent, selects: [...panel.querySelectorAll('select')].map(select => [...select.options].map(option => option.value)) } : null,
-            };`);
-    }
-    assertThat('the manager lists the scratch book', Boolean(opened) && opened.options >= 1,
-        JSON.stringify({ opened, listingDiagnostic }));
-
-    const paged = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        const bookSelect = panel.querySelectorAll('select')[0];
-        bookSelect.value = ${JSON.stringify(WBM_BOOK)};
-        bookSelect.dispatchEvent(new Event('change'));
-        await new Promise(resolve => setTimeout(resolve, 600));
-        const uids = () => [...panel.querySelectorAll('select')[1].options].map(option => option.value).filter(Boolean);
-        const firstPage = uids();
-        const firstRange = panel.textContent.includes('1–8 / 12');
-        [...panel.querySelectorAll('button')].find(button => button.textContent === '下一页')?.click();
-        await new Promise(resolve => setTimeout(resolve, 600));
-        const secondPage = uids();
-        return { firstPage, firstRange, secondPage, secondRange: panel.textContent.includes('9–12 / 12') };`);
-    assertThat('the manager pages a twelve-entry book',
-        paged.firstPage.length === 8 && paged.firstRange === true
-        && paged.secondPage.length === 4 && paged.secondRange === true,
-        JSON.stringify(paged));
+        [...panel.querySelectorAll('.wbm-book-row button[data-book]')]
+            .find(button => button.dataset.book === ${JSON.stringify(WBM_BOOK)})?.click();`);
+    const loaded = await cdp.waitFor(
+        `return document.querySelector('#loom_wbm_panel .loom-wbm-entry[data-uid]')?.dataset.uid || false;`,
+        SETTLE_TIMEOUT_MS, 'scratch book entries loaded',
+    );
+    assertThat('the manager opens the selected world book', Boolean(loaded));
 
     const searched = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        const search = [...panel.querySelectorAll('input')].find(input => input.placeholder.includes('搜索'));
-        search.value = 'probe entry 1';
-        search.dispatchEvent(new Event('change'));
-        await new Promise(resolve => setTimeout(resolve, 600));
-        return {
-            uids: [...panel.querySelectorAll('select')[1].options].map(option => option.value).filter(Boolean),
-            text: panel.textContent.includes('3 条'),
-        };`);
-    assertThat('the manager searches entries and reports the match count',
-        searched.uids.length === 3 && searched.text === true, JSON.stringify(searched));
+        const search = panel.querySelector('input[placeholder*="全文"]');
+        search.value = 'fulltext content 1';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        const uids = [...panel.querySelectorAll('.loom-wbm-entry[data-uid]')].map(button => button.dataset.uid);
+        return { uids, label: panel.textContent.includes('3 / 12 条') };`);
+    assertThat('the manager searches complete entry content',
+        searched.uids.length === 3 && searched.label === true,
+        JSON.stringify(searched));
 
     const edited = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        const search = [...panel.querySelectorAll('input')].find(input => input.placeholder.includes('搜索'));
+        const search = panel.querySelector('input[placeholder*="全文"]');
         search.value = '';
-        search.dispatchEvent(new Event('change'));
-        await new Promise(resolve => setTimeout(resolve, 500));
-        [...panel.querySelectorAll('button')].find(button => button.textContent === '上一页')?.click();
-        await new Promise(resolve => setTimeout(resolve, 500));
-        const entrySelect = panel.querySelectorAll('select')[1];
-        if (!entrySelect || entrySelect.options.length === 0) return { ok: false, reason: 'no entries listed' };
-        entrySelect.value = [...entrySelect.options].find(option => option.value !== '')?.value ?? '';
-        entrySelect.dispatchEvent(new Event('change'));
-        await new Promise(resolve => setTimeout(resolve, 400));
-        const textarea = panel.querySelector('textarea');
-        if (!textarea) return { ok: false, reason: 'no textarea' };
-        textarea.value = 'edited through the manager';
-        textarea.dispatchEvent(new Event('change'));
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        const row = panel.querySelector('.loom-wbm-entry[data-uid]');
+        if (!row) return { ok: false, reason: 'no entry rendered' };
+        const targetUid = row.dataset.uid;
+        row.click();
+        const settings = [...panel.querySelectorAll('details.loom-wbm-settings')]
+            .find(section => section.querySelector('input[data-field="vectorized"]'));
+        settings?.querySelector('summary')?.click();
+        const advanced = panel.querySelector('input[data-field="vectorized"]');
+        if (!advanced) return { ok: false, reason: 'advanced vectorized field not mounted' };
+        advanced.checked = true;
+        advanced.dispatchEvent(new Event('input', { bubbles: true }));
+        advanced.dispatchEvent(new Event('change', { bubbles: true }));
         const save = [...panel.querySelectorAll('button')].find(button => button.textContent === '保存');
-        if (!save) return { ok: false, reason: 'no save button' };
+        if (!save || save.disabled) return { ok: false, reason: 'save button stayed disabled' };
         save.click();
-        await new Promise(resolve => setTimeout(resolve, 800));
-        return { ok: true, status: panel.textContent.includes('已保存'), text: panel.textContent.slice(-200) };`);
-    assertThat('the manager drives a real save through its UI',
-        edited.ok === true && edited.status === true, JSON.stringify(edited));
+        return { ok: true, uid: targetUid };`);
+    assertThat('the manager edits an advanced native entry setting', edited.ok === true, JSON.stringify(edited));
+    const saved = await cdp.waitFor(
+        `return document.querySelector('#loom_wbm_panel .wbm-status')?.textContent.includes('已保存') || false;`,
+        SETTLE_TIMEOUT_MS, 'advanced field save completed',
+    );
+    assertThat('the manager reports the advanced field save', Boolean(saved));
 
-    const persisted = await cdp.evaluate(`return await window.Loom.executeCapability('loom-host', 'worlds.entries',
+    const persisted = await cdp.evaluate(`return await window.Loom.executeCapability('loom-host', 'worlds.export',
         { name: ${JSON.stringify(WBM_BOOK)} }, { caller: 'verify-probe' });`);
-    assertThat('the manager edit reached the world book',
-        persisted.success === true
-        && (persisted.data?.entries ?? []).some(entry => entry.content === 'edited through the manager'),
-        JSON.stringify(persisted.data ?? persisted.error));
+    const worldEntries = persisted.data?.data?.entries;
+    const changed = worldEntries && Object.entries(worldEntries).find(([key, entry]) => String(entry.uid ?? key) === edited.uid)?.[1];
+    assertThat('the advanced field reached the original world entry',
+        persisted.success === true && changed?.vectorized === true,
+        JSON.stringify(changed ?? persisted.error));
 
     const closed = await cdp.evaluate(`document.getElementById('loom_wbm_button').click();
         return document.getElementById('loom_wbm_panel').style.display === 'none';`);
     assertThat('the manager panel closes from its launcher', closed === true);
 }
-
 async function probeButtonLayout(cdp) {
     // SillyTavern's global `.menu_button { width: min-content }` used to collapse
     // Loom's labels to one word and wrap the rest vertically. These checks pin
