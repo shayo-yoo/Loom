@@ -6,15 +6,15 @@
     "docs/engineering-governance"
   ],
   "archived": false,
-  "journal_sha256": "e94ffa76e199c37d04542b232e78dd110d534d072870018fe39279587457c4b9",
-  "status": "in_progress",
+  "journal_sha256": "0260a10e7efcc328def307efd1a21c7d16c99d5f6f98e5f95a3867b0fee8b3d4",
+  "status": "done",
   "tags": [
     "world-book-manager",
     "upstream",
     "extension"
   ],
   "goal": "将上游 0.4.1 的完整条目编辑能力合入 Loom 内置扩展，保留全局启停及场景分组，验证后推送",
-  "updated": "2026-12-16T13:02:42.5229617+00:00",
+  "updated": "2026-12-16T22:23:39.0964044+08:00",
   "id": "TASK-20261216T130242522961Z-8ec7c111",
   "summary_sha256": null,
   "pinned": false,

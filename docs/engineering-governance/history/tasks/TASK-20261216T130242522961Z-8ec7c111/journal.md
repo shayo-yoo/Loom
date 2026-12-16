@@ -13,3 +13,12 @@
 - 风险/限制：完整条目编辑依赖宿主公开 loadWorldInfo/saveWorldInfo 行为；框架 Host 的通用写入白名单仍为 8 字段。分组及全局选择和条目 enabled 是不同设置。并发编辑沿用宿主最后写入者行为。
 
 <!-- memory-event {"id":"TASK-20261216T130242522961Z-8ec7c111","status":"in_progress","updated":"2026-12-16T13:02:42.5229617+00:00","kind":"start"} -->
+
+## 2026-12-16T22:23:39.0964044+08:00 — close
+
+- 合并上游 world-book-manager 0.4.1 的完整原生编辑器、搜索/筛选/排序与差量字段更新；保留整书全局启停、场景分组、稳定扩展 ID 和 worldBookGroups owned state。
+- 最终验证：npm test 771/771；隔离 SillyTavern 1.19.1 + Chromium 465/465；扩展索引生成、语法检查及 git diff --check 均通过。验收细节记录在 CHG-20261216-068 和 VERIFY-20261216-068。
+- 提交 be6b1b2 已于 2026-12-16T22:23:39.0964044+08:00 推送到 origin/main。Core 与 Host 源码未改。
+- 尚未解决事项及兼容限制已记录在 CHG-20261216-068：超大世界书的内存成本、并发最后写入者覆盖，以及 UI 仅在 ST 1.19.1 + Chromium 实测。
+
+<!-- memory-event {"id":"TASK-20261216T130242522961Z-8ec7c111","status":"done","updated":"2026-12-16T22:23:39.0964044+08:00","kind":"close"} -->
