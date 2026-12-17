@@ -1,0 +1,27 @@
+{
+  "id": "TASK-20261217T093308266835Z-b182843b",
+  "title": "世界书管理器配置档案、条目启停与角色卡 Tag 自动检测",
+  "goal": "在不涉及上下文注入的边界内，实现世界书列表条目快速持久启停、按场景配置档案管理全局/角色卡/对话绑定、对话切换档案检测与受控自动切换、首版角色卡 Tag 规则预览应用，并完成项目级影响分析、交互验证、变更追踪和文档同步。",
+  "tags": [
+    "world-book-manager",
+    "feature",
+    "host",
+    "ui"
+  ],
+  "paths": [
+    "extensions/world-book-manager",
+    "Loom Host",
+    "tests/browser",
+    "docs/guides/world-book-manager.md",
+    "docs/engineering-governance"
+  ],
+  "status": "done",
+  "created": "2026-12-17T09:33:08.268484+00:00",
+  "updated": "2026-12-17T13:23:05.763244+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "c431d565b3a7d87205446b3739be0d29809de8b23b8d2c8452db6ae4c88546e4",
+  "summary_sha256": null
+}

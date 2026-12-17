@@ -1604,6 +1604,7 @@ async function probeWorldBookManager(cdp) {
             Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
         }
         if (!Loom.checkPermission('verify-probe', 'host.worldinfo.manage')) Loom.grantPermission('verify-probe', 'host.worldinfo.manage');
+        if (!Loom.checkPermission('verify-probe', 'host.worldinfo.write')) Loom.grantPermission('verify-probe', 'host.worldinfo.write');
         const created = await Loom.executeCapability('loom-host', 'worlds.create', { name: ${JSON.stringify(WBM_BOOK)} }, { caller: 'verify-probe' });
         let entriesOk = true;
         for (let index = 0; index < 12; index += 1) {
@@ -2942,6 +2943,9 @@ async function main() {
         await waitForHostReady(cdp);
         await prepareRun(cdp);
 
+        if (process.env.LOOM_BROWSER_PROBE === 'world-book-manager') {
+            await runProbe('world-book manager', probeWorldBookManager, cdp);
+        } else {
         await probeRuntime(cdp);
         await runProbe('entries', probeEntries, cdp);
         await runProbe('panel', probePanel, cdp);
@@ -2986,6 +2990,7 @@ async function main() {
         await runProbe('scripts', probeScripts, cdp);
         await runProbe('permission manager', page => probePermissionManager(page, assertThat, RUN_ID), cdp);
         await runProbe('mobile layout', probeMobileLayout, cdp);
+        }
 
         const loomErrors = consoleErrors.filter(message => /loom/i.test(message));
         assertThat('no Loom-related console errors', loomErrors.length === 0, loomErrors.join(' | '));

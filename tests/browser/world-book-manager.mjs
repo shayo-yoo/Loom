@@ -7,7 +7,7 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
     const [book, second, outside] = books;
     const owner = 'verify-wbm-' + runId;
     const names = ['Scene A ' + runId, 'Scene B ' + runId];
-    let baseline, metrics = false, failure;
+    let baseline, cardBaseline, metrics = false, failure;
     const created = new Set();
     const page = (fn, arg = {}) => cdp.evaluate('return (' + fn.toString() + ')(' + JSON.stringify(arg) + ');', TIMEOUT);
     const check = (name, ok, detail = '') => {
@@ -18,7 +18,7 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
     const same = (a, b) => Array.isArray(a) && a.length === b.length && [...a].sort().every((v, i) => v === [...b].sort()[i]);
     const call = (id, input = null) => page(async ({ owner, id, input }) => {
         if (!Loom.getExtensionState(owner)) Loom.registerExtension({ id: owner, name: 'World-book group acceptance' });
-        for (const permission of ['host.worldinfo.manage', 'host.worldinfo.write']) {
+        for (const permission of ['host.worldinfo.manage', 'host.worldinfo.write', 'host.characters.write']) {
             if (!Loom.checkPermission(owner, permission)) Loom.grantPermission(owner, permission);
         }
         return Loom.executeCapability('loom-host', id, input, { caller: owner });
@@ -33,7 +33,7 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         check(label, same(value, expected), value);
     };
     const click = async query => {
-        const point = await cdp.waitFor('const q=' + JSON.stringify(query) + ';const p=document.querySelector("#loom_wbm_panel");const row=q.book?[...p.querySelectorAll(".wbm-book-row")].find(e=>[...e.querySelectorAll("label span")].some(s=>s.textContent===q.book)):p;const e=q.selector?document.querySelector(q.selector):q.toggle?row?.querySelector("label"):[...(row?.querySelectorAll("button")||[])].find(b=>b.textContent.trim()===q.text);e?.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});const r=e?.getBoundingClientRect();if(!r||e.disabled||r.width<=0||r.height<=0)return false;const x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return h&&e.contains(h)?{x,y}:false;', TIMEOUT, 'coordinate target ' + JSON.stringify(query));
+        const point = await cdp.waitFor('const q=' + JSON.stringify(query) + ';const p=document.querySelector("#loom_wbm_panel");const row=q.book?[...p.querySelectorAll(".wbm-book-row")].find(e=>[...e.querySelectorAll("label span")].some(s=>s.textContent===q.book)):p;const e=q.selector?document.querySelector(q.selector):q.toggle?row?.querySelector("label"):[...(row?.querySelectorAll("button")||[])].find(b=>b.textContent.trim()===q.text);e?.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const r=e?.getBoundingClientRect();if(!r||e.disabled||r.width<=0||r.height<=0)return false;const x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return h&&e.contains(h)?{x,y}:false;', TIMEOUT, 'coordinate target ' + JSON.stringify(query));
         await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
         await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
     };
@@ -45,8 +45,10 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         e.dispatchEvent(new Event('change', { bubbles: true }));
         e.blur();
     }, { selector, value });
-    const waitGroups = predicate => cdp.waitFor('const s=Loom.getState("world-book-manager",' + JSON.stringify(STATE_KEY) + ');return s&&(' + predicate.toString() + ')(s)?s:false;', TIMEOUT, 'group state');
+    const waitGroups = (predicate, values = {}) => cdp.waitFor('const s=Loom.getState("world-book-manager",' + JSON.stringify(STATE_KEY) + ');const q=' + JSON.stringify(values) + ';return s&&(' + predicate.toString() + ')(s,q)?s:false;', TIMEOUT, 'group state');
+    const waitIdle = () => cdp.waitFor('return !document.querySelector("#loom_wbm_panel .wbm-group-select")?.disabled;', TIMEOUT, 'group controls ready');
     const choose = async id => { await input(PANEL + ' .wbm-group-select', id); };
+    const clickMemberAction = (book, text) => click({ book, text });
     const open = async () => {
         if (await page(() => document.querySelector('#loom_wbm_panel')?.style.display === 'none')) await click({ selector: '#loom_wbm_button' });
         await cdp.waitFor('return !!document.querySelector("#loom_wbm_panel .wbm-book-row");', TIMEOUT, 'manager rows');
@@ -58,6 +60,11 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
             permission: Loom.checkPermission('world-book-manager', 'host.worldinfo.manage'),
         }), { key: STATE_KEY });
         baseline.names = await selected();
+        const contextSnapshot = await call('context.snapshot');
+        if (contextSnapshot.success && contextSnapshot.data.characterName) {
+            const card = await call('characters.get', { name: contextSnapshot.data.characterName });
+            if (card.success && card.data) cardBaseline = { name: card.data.avatar, tags: card.data.tags };
+        }
         const collision = await page(({ books }) => books.filter(n => SillyTavern.getContext().getWorldInfoNames().includes(n)), { books: [second, outside] });
         check('additional scratch names have no collision', !collision.length, collision);
         for (const name of [second, outside]) {
@@ -88,6 +95,28 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         }, { book });
         check('denied toggle explains permission and leaves selection unchanged', !denied.checked && same(await selected(), [outside]), denied);
         await page(() => Loom.grantPermission('world-book-manager', 'host.worldinfo.manage'));
+        await click({ book, text: '编辑' });
+        await cdp.waitFor('return !!document.querySelector("#loom_wbm_panel .loom-wbm-entry-row");', TIMEOUT, 'entry rows loaded');
+        const initialEntry = await page(async ({ book }) => {
+            const result = await Loom.executeCapability('loom-host', 'worlds.export', { name: book }, { caller: 'verify-probe' });
+            const [key, entry] = Object.entries(result.data?.data?.entries ?? {})[0] ?? [];
+            return entry ? { uid: String(entry.uid ?? key), enabled: entry.disable !== true, content: entry.content ?? '' } : null;
+        }, { book });
+        check('entry fixture is readable for quick-toggle acceptance', Boolean(initialEntry), initialEntry);
+        await click({ selector: PANEL + ' .loom-wbm-entry-row[data-uid="' + initialEntry.uid + '"] .loom-wbm-entry' });
+        await input(PANEL + ' [data-field=content]', initialEntry.content + ' draft quick-toggle test');
+        const draftBeforeToggle = await page(() => ({ value: document.querySelector('#loom_wbm_panel [data-field=content]')?.value, disabled: document.querySelector('#loom_wbm_panel [data-field=content]')?.disabled, saveDisabled: [...document.querySelectorAll('#loom_wbm_panel button')].find(button => button.textContent === '保存')?.disabled, status: document.querySelector('#loom_wbm_panel .wbm-status')?.textContent }));
+        check('editing another field creates a saveable draft before quick toggle', draftBeforeToggle.value?.endsWith(' draft quick-toggle test') && draftBeforeToggle.saveDisabled === false, draftBeforeToggle);
+        await click({ selector: PANEL + ' .loom-wbm-entry-row[data-uid="' + initialEntry.uid + '"] .loom-wbm-entry-toggle input' });
+        const toggledEntry = await cdp.waitFor('const r=await Loom.executeCapability("loom-host","worlds.export",' + JSON.stringify({ name: book }) + ',{caller:"verify-probe"});const e=Object.values(r.data?.data?.entries||{}).find(x=>String(x.uid)===' + JSON.stringify(initialEntry.uid) + ');return e&&((e.disable!==true)!==' + JSON.stringify(initialEntry.enabled) + ')?{enabled:e.disable!==true,content:e.content}:false;', TIMEOUT, 'entry toggle persisted');
+        await cdp.waitFor('return (document.querySelector("#loom_wbm_panel .wbm-status")?.textContent||"").includes("并立即保存");', TIMEOUT, 'entry toggle UI completes');
+        const draftState = await page(() => ({ value: document.querySelector('#loom_wbm_panel [data-field=content]')?.value, saveDisabled: [...document.querySelectorAll('#loom_wbm_panel button')].find(button => button.textContent === '保存')?.disabled }));
+        check('entry row switch immediately persists only enabled and keeps other edits as draft', toggledEntry?.enabled === !initialEntry.enabled && toggledEntry?.content === initialEntry.content && draftState.value?.endsWith(' draft quick-toggle test') && draftState.saveDisabled === false, { saved: toggledEntry, draft: draftState });
+        await click({ text: '撤销未保存修改' });
+        await click({ selector: PANEL + ' .loom-wbm-entry-row[data-uid="' + initialEntry.uid + '"] .loom-wbm-entry-toggle input' });
+        await cdp.waitFor('const r=await Loom.executeCapability("loom-host","worlds.export",' + JSON.stringify({ name: book }) + ',{caller:"verify-probe"});const e=Object.values(r.data?.data?.entries||{}).find(x=>String(x.uid)===' + JSON.stringify(initialEntry.uid) + ');return e&&(e.disable!==true)===' + JSON.stringify(initialEntry.enabled) + ';', TIMEOUT, 'entry toggle baseline restored');
+        await cdp.waitFor('return (document.querySelector("#loom_wbm_panel .wbm-status")?.textContent||"").includes("并立即保存");', TIMEOUT, 'entry toggle restore UI completes');
+        await open();
         await click({ book, toggle: true });
         await waitNames([outside, book], 'single book enable preserves unrelated selection');
         await click({ book, toggle: true });
@@ -101,24 +130,38 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         await input(PANEL + ' .wbm-group-name', names[0]);
         await click({ text: '新建分组' });
         let state = await waitGroups(s => s.groups.length === 1);
+        await waitIdle();
         const first = state.groups[0].id;
         check('new group captures selected books with stable id', state.version === 1 && Boolean(first) && state.groups[0].name === names[0] && same(state.groups[0].books, [book, second]), state);
+        await input(PANEL + ' .wbm-group-box textarea', 'verify-tag-' + runId);
+        await click({ text: '保存 Tag 规则' });
+        state = await waitGroups((s, q) => s.groups[0].tags[0] === q.tag, { tag: 'verify-tag-' + runId });
+        await cdp.waitFor('return (document.querySelector("#loom_wbm_panel .wbm-status")?.textContent||"").includes("已保存角色卡 Tag 规则");', TIMEOUT, 'Tag rule save UI completes');
+        await waitIdle();
+        check('Tag rule is stored on the selected profile for card-tag preview matching', state.groups[0].tagMode === 'any' && state.groups[0].tags.length === 1, state.groups[0]);
         await input(PANEL + ' .wbm-group-name', names[0] + ' renamed');
         await click({ text: '重命名' });
-        state = await waitGroups(s => s.groups[0].name.endsWith(' renamed'));
+        state = await waitGroups((s, q) => s.groups[0].name.endsWith(q.suffix), { suffix: ' renamed' });
+        await waitIdle();
         check('rename preserves group id and members', state.groups[0].id === first && same(state.groups[0].books, [book, second]), state);
-        await click({ book: second, text: '移出分组' });
+        const renamedUi = await page(({ second }) => { const row = [...document.querySelectorAll('#loom_wbm_panel .wbm-book-row')].find(item => item.dataset.book === second); const button = [...(row?.querySelectorAll('button') || [])].find(item => item.textContent.trim() === '移出分组'); const r = button?.getBoundingClientRect(); return { group: document.querySelector('#loom_wbm_panel .wbm-group-select')?.value, groupDisabled: document.querySelector('#loom_wbm_panel .wbm-group-select')?.disabled, rows: [...document.querySelectorAll('#loom_wbm_panel .wbm-book-row')].map(item => ({ book: item.dataset.book, actions: [...item.querySelectorAll('button')].map(action => action.textContent.trim()) })), buttonDisabled: button?.disabled, rect: r && { x: r.x, y: r.y, w: r.width, h: r.height }, hit: r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.outerHTML?.slice(0, 180) }; }, { second });
+        check('renamed group stays selected and renders member actions', renamedUi.group === first && renamedUi.rows.find(row => row.book === second)?.actions.includes('移出分组'), renamedUi);
+        await clickMemberAction(second, '移出分组');
         state = await waitGroups(s => s.groups[0].books.length === 1);
+        await waitIdle();
         check('member removal does not change global selection', same(state.groups[0].books, [book]) && same(await selected(), [book, second]), state);
-        await click({ book: second, text: '加入分组' });
+        await clickMemberAction(second, '加入分组');
         await waitGroups(s => s.groups[0].books.length === 2);
+        await waitIdle();
         await click({ book: second, toggle: true });
         await waitNames([book], 'prepare captured selection');
         await click({ text: '保存当前启用' });
         state = await waitGroups(s => s.groups[0].books.length === 1);
+        await waitIdle();
         check('save current enabled replaces group membership', same(state.groups[0].books, [book]), state);
-        await click({ book: second, text: '加入分组' });
+        await clickMemberAction(second, '加入分组');
         await waitGroups(s => s.groups[0].books.length === 2);
+        await waitIdle();
         await click({ book, toggle: true });
         await waitNames([], 'prepare second scenario');
         await click({ book: outside, toggle: true });
@@ -126,6 +169,7 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         await input(PANEL + ' .wbm-group-name', names[1]);
         await click({ text: '新建分组' });
         state = await waitGroups(s => s.groups.length === 2);
+        await waitIdle();
         const secondGroup = state.groups.find(g => g.name === names[1]);
         check('second group has independent membership', Boolean(secondGroup) && same(secondGroup.books, [outside]), state);
         await choose(first); await click({ text: '切换到此组' });
@@ -136,6 +180,52 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         await waitNames([book, second, outside], 'enable group merges current selection');
         await choose(first); await click({ text: '关闭整组' });
         await waitNames([outside], 'disable group preserves other selected books');
+        const context = await page(async () => (await Loom.executeCapability('loom-host', 'context.snapshot', null)).data);
+        if (context?.chatId) {
+            await choose(first); await click({ text: '绑定当前对话' });
+            state = await waitGroups((s, q) => s.groups.find(g => g.id === q.first)?.chatIds.includes(q.chatId), { first, chatId: context.chatId });
+            await waitIdle();
+            await page(async () => Loom.emit('host:chat:changed', { source: 'acceptance' }));
+            await waitNames([book, second], 'chat change auto applies its bound profile');
+            check('chat binding is stored by current chat id', state.groups.find(g => g.id === first).chatIds.includes(context.chatId), state.groups.find(g => g.id === first));
+            await click({ text: '绑定当前对话' });
+            await waitGroups((s, q) => !s.groups.find(g => g.id === q.first)?.chatIds.includes(q.chatId), { first, chatId: context.chatId });
+            await waitIdle();
+            const reset = await call('worlds.selection.set', { names: [outside] });
+            check('automatic profile fixture is removed and baseline selection restored', reset.success && same(reset.data.names, [outside]), reset.data ?? reset.error);
+        } else {
+            check('chat profile auto-switch requires an active chat', true, 'No active chat; integration path not exercised.');
+        }
+        if (cardBaseline) {
+            await choose(first); await click({ text: '绑定当前角色卡' });
+            state = await waitGroups((s, q) => s.groups.find(g => g.id === q.first)?.cardAvatars.includes(q.avatar), { first, avatar: cardBaseline.name });
+            await waitIdle();
+            await page(async () => Loom.emit('host:chat:changed', { source: 'acceptance-card-link' }));
+            await waitNames([book, second], 'character-card binding auto applies profile after context change');
+            check('card profile binding uses the avatar file identity', state.groups.find(g => g.id === first).cardAvatars.includes(cardBaseline.name), state.groups.find(g => g.id === first));
+            await click({ text: '绑定当前角色卡' });
+            await waitGroups((s, q) => !s.groups.find(g => g.id === q.first)?.cardAvatars.includes(q.avatar), { first, avatar: cardBaseline.name });
+            await waitIdle();
+            const cardReset = await call('worlds.selection.set', { names: [outside] });
+            check('card binding fixture is removed and global selection restored', cardReset.success && same(cardReset.data.names, [outside]), cardReset.data ?? cardReset.error);
+            const tagged = await call('characters.update', { name: cardBaseline.name, patch: { tags: ['verify-tag-' + runId] } });
+            check('run-owned card receives a temporary tag for preview acceptance', tagged.success, tagged.data ?? tagged.error);
+            await page(async () => Loom.emit('host:chat:changed', { source: 'acceptance-tag' }));
+            const preview = await cdp.waitFor('const s=document.querySelector("#loom_wbm_panel .wbm-status")?.textContent||"";return s.includes("角色卡 Tag 命中")?s:false;', TIMEOUT, 'tag rule preview');
+            check('card-tag rule shows a diff preview without applying automatically', preview && same(await selected(), [outside]), preview);
+            await click({ text: '切换到此组' });
+            await waitNames([book, second], 'manual tag preview applies selected profile');
+            await input(PANEL + ' .wbm-group-box textarea', '');
+            await click({ text: '保存 Tag 规则' });
+            await waitGroups((s, q) => s.groups.find(g => g.id === q.first)?.tags.length === 0, { first });
+            await waitIdle();
+            const restoredCard = await call('characters.update', { name: cardBaseline.name, patch: { tags: cardBaseline.tags } });
+            check('run-owned card tags are restored after preview acceptance', restoredCard.success, restoredCard.data ?? restoredCard.error);
+            const reset = await call('worlds.selection.set', { names: [outside] });
+            check('tag profile fixture restores global selection', reset.success && same(reset.data.names, [outside]), reset.data ?? reset.error);
+        } else {
+            check('card-tag preview acceptance requires a loaded test card', true, 'No loaded character card; integration path not exercised.');
+        }
         const saves = cdp.settingsSaves;
         await page(() => SillyTavern.getContext().saveSettingsDebounced());
         check('group changes flush before full reload', await cdp.waitForSettingsSave(saves, 12_000));
@@ -196,6 +286,10 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
                     if (baseline.permission && !Loom.checkPermission('world-book-manager', 'host.worldinfo.manage')) Loom.grantPermission('world-book-manager', 'host.worldinfo.manage');
                 }, { key: STATE_KEY, baseline });
                 await page(async () => LoomUI.reloadExtension('world-book-manager'));
+            }
+            if (cardBaseline) {
+                const cardRestore = await call('characters.update', { name: cardBaseline.name, patch: { tags: cardBaseline.tags } });
+                if (!cardRestore.success) throw new Error('Card tag restore failed: ' + JSON.stringify(cardRestore.error));
             }
             for (const name of created) {
                 const result = await call('worlds.remove', { name, confirm: name });

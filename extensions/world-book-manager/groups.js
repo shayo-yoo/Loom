@@ -49,9 +49,33 @@ function bookNames(value) {
     return [...new Set(value)];
 }
 
+function cardAvatars(value = []) {
+    if (!Array.isArray(value) || value.length > 500) fail('INVALID_GROUP', '角色卡绑定列表无效。');
+    if (value.some(avatar => typeof avatar !== 'string' || !avatar.trim() || avatar.length > 200)) fail('INVALID_GROUP', '角色卡绑定需使用有效头像文件标识。');
+    return [...new Set(value)];
+}
+
+function chatIds(value = []) {
+    if (!Array.isArray(value) || value.length > 5000) fail('INVALID_GROUP', '对话绑定列表无效。');
+    if (value.some(id => typeof id !== 'string' || !id.trim() || id.length > 512)) fail('INVALID_GROUP', '对话绑定需使用有效对话 ID。');
+    return [...new Set(value)];
+}
+
+function tags(value = []) {
+    if (!Array.isArray(value) || value.length > 50) fail('INVALID_GROUP', 'Tag 规则最多包含 50 个 Tag。');
+    if (value.some(tag => typeof tag !== 'string' || !tag.trim() || tag.length > 100)) fail('INVALID_GROUP', 'Tag 规则包含无效 Tag。');
+    return [...new Set(value.map(tag => tag.trim()))];
+}
+
 function parseGroup(value) {
     if (!isRecord(value)) fail('INVALID_GROUP', '分组数据无效。');
-    return { id: groupId(value.id), name: groupName(value.name), books: bookNames(value.books) };
+    const tagMode = value.tagMode ?? 'any';
+    if (!['any', 'all'].includes(tagMode)) fail('INVALID_GROUP', 'Tag 匹配模式无效。');
+    return {
+        id: groupId(value.id), name: groupName(value.name), books: bookNames(value.books),
+        cardAvatars: cardAvatars(value.cardAvatars), chatIds: chatIds(value.chatIds),
+        tags: tags(value.tags), tagMode,
+    };
 }
 
 function ensureUnique(groups, candidate, exceptId) {
@@ -100,13 +124,27 @@ export function updateGroup(snapshot, id, patch) {
     const next = normalizeGroups(snapshot);
     const index = next.groups.findIndex(group => group.id === id);
     if (index < 0) fail('GROUP_NOT_FOUND', '该分组已不存在，请重新选择。');
-    if (!isRecord(patch) || Object.keys(patch).some(key => key !== 'name' && key !== 'books')) {
-        fail('INVALID_GROUP', '只能更新分组名称或世界书列表。');
+    const allowed = new Set(['name', 'books', 'cardAvatars', 'chatIds', 'tags', 'tagMode']);
+    if (!isRecord(patch) || Object.keys(patch).some(key => !allowed.has(key))) {
+        fail('INVALID_GROUP', '分组更新字段无效。');
     }
     const group = parseGroup({ ...next.groups[index], ...patch });
     ensureUnique(next.groups, group, id);
     next.groups[index] = group;
     return next;
+}
+
+/** Resolve explicit context links separately from Tag suggestions. */
+export function matchingGroups(snapshot, { chatId = null, avatar = null, currentTags = [] } = {}) {
+    const groups = normalizeGroups(snapshot).groups;
+    const chat = groups.filter(group => chatId && group.chatIds.includes(chatId));
+    const cards = groups.filter(group => avatar && group.cardAvatars.includes(avatar));
+    const automatic = chat.length ? chat : cards;
+    const normalizedTags = new Set(tags(currentTags));
+    const suggested = groups.filter(group => group.tags.length > 0 && (group.tagMode === 'all'
+        ? group.tags.every(tag => normalizedTags.has(tag))
+        : group.tags.some(tag => normalizedTags.has(tag))));
+    return { automatic, chat, cards, suggested };
 }
 
 /** Removing a group only changes saved configuration, never host selection. */

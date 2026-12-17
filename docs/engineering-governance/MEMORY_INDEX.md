@@ -5,7 +5,9 @@ Generated directory; facts belong in PROJECT_STATE.md / TOPICS.md.
 
 | ID | 状态 | 标题 | 入口 |
 |---|---|---|---|
-| TASK-20261215T203416432859Z-4b56b2ef | in_progress | 世界书快捷启停与场景分组 | [record](<history/tasks/TASK-20261215T203416432859Z-4b56b2ef/journal.md>) |
+| TASK-20261217T093308266835Z-b182843b | done | 世界书管理器配置档案、条目启停与角色卡 Tag 自动检测 | [record](<history/tasks/TASK-20261217T093308266835Z-b182843b/journal.md>) |
+| TASK-20261216T130242522961Z-8ec7c111 | done | 内置世界书管理器跟进上游 0.4.1 | [record](<history/tasks/TASK-20261216T130242522961Z-8ec7c111/journal.md>) |
+| TASK-20261215T203416432859Z-4b56b2ef | done | 世界书快捷启停与场景分组 | [record](<history/tasks/TASK-20261215T203416432859Z-4b56b2ef/journal.md>) |
 | TASK-20261215T162412622367Z-84d86c74 | done | 合并导入器重启修复并紧凑化界面 | [record](<history/tasks/TASK-20261215T162412622367Z-84d86c74/journal.md>) |
 | TASK-20261214T124300637598Z-80ba8aeb | done | 修复单用户酒馆重启后本地包消失 | [record](<history/tasks/TASK-20261214T124300637598Z-80ba8aeb/journal.md>) |
 | TASK-20261214T101629958202Z-bb33ae48 | done | 本地安装状态与 GitHub 更新 | [record](<history/tasks/TASK-20261214T101629958202Z-bb33ae48/journal.md>) |

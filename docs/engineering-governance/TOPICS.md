@@ -3,6 +3,7 @@
 | 主题/关键词 | 权威入口 | 最后核验 |
 |---|---|---|
 | 世界书 0.4.1 / 40 个原生字段 / 场景分组 | [使用指南](../guides/world-book-manager.md)、[字段矩阵](../../extensions/world-book-manager/NATIVE_FIELDS.md)、[设计](decisions/ADR-20261216-009.md)、[变更](history/recent/CHG-20261216-068.md) | 2026-12-16 |
+| 世界书 0.5.0 / 条目快速启停 / 卡片、对话与 Tag 档案 | [使用指南](../guides/world-book-manager.md)、[设计](decisions/ADR-20261217-010.md)、[变更](history/recent/CHG-20261217-069.md) | 2026-12-17 |
 | 世界书启停 / 场景分组 / 全局选择 | [指南](../guides/world-book-manager.md)、[设计](decisions/ADR-20261216-008.md)、[变更](history/recent/CHG-20261216-067.md) | 2026-12-16 |
 | 单用户重启 / 找回旧安装包 | [分库决策](decisions/ADR-20261214-007.md)、[实测](restart-20261214-065.json) | 2026-12-14 |
 | 本地导入 / GitHub 查更 | [指南](../guides/local-extension-import.md)、[记录](history/recent/CHG-20261214-064.md) | 2026-12-14 |

@@ -1,0 +1,91 @@
+Browser data target: E:\DSH\Loom\.tmp-st-verify-20261217-wbm-targeted\default-user (run 7051d7e4407d)
+Launching headless Chrome against http://127.0.0.1:5822/
+PASS  the isolated acceptance conversation is created
+PASS  mutating probes use the run-owned conversation
+PASS  the bundled world-book manager activates
+PASS  the manager launcher and panel are mounted  — {"button":true,"panel":true,"hidden":true}
+PASS  the scratch book for the manager is ready  — {"created":true,"entry":true,"error":null}
+PASS  world-book groups: additional scratch names have no collision  — []
+PASS  world-book groups: create __loom_verify_7051d7e4407d_wbm_group__  — {"name":"__loom_verify_7051d7e4407d_wbm_group__","created":true}
+PASS  world-book groups: create __loom_verify_7051d7e4407d_wbm_outside__  — {"name":"__loom_verify_7051d7e4407d_wbm_outside__","created":true}
+PASS  world-book groups: initial global fixture selection saves  — {"names":["__loom_verify_7051d7e4407d_wbm_outside__"],"previous":[]}
+PASS  world-book groups: real ST options use numeric values and show selected world  — [{"name":"__loom_verify_7051d7e4407d_wbm__","value":"2","selected":false},{"name":"__loom_verify_7051d7e4407d_wbm_group__","value":"3","selected":false},{"name":"__loom_verify_7051d7e4407d_wbm_outside__","value":"4","selected":true}]
+PASS  world-book groups: denied toggle explains permission and leaves selection unchanged  — {"checked":false,"text":"PERMISSION_DENIED: 没有写入权限：请先在 Loom 面板授权 host.worldinfo.manage。"}
+PASS  world-book groups: entry fixture is readable for quick-toggle acceptance  — {"uid":"0","enabled":true,"content":"fulltext content 0"}
+PASS  world-book groups: editing another field creates a saveable draft before quick toggle  — {"value":"fulltext content 0 draft quick-toggle test","disabled":false,"saveDisabled":false,"status":"有未保存修改。"}
+PASS  world-book groups: entry row switch immediately persists only enabled and keeps other edits as draft  — {"saved":{"enabled":false,"content":"fulltext content 0"},"draft":{"value":"fulltext content 0 draft quick-toggle test","saveDisabled":false}}
+PASS  world-book groups: single book enable preserves unrelated selection  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_outside__"]
+PASS  world-book groups: single book disable  — ["__loom_verify_7051d7e4407d_wbm_outside__"]
+PASS  world-book groups: whole-book toggles preserve enabled entry flags  — {"name":"__loom_verify_7051d7e4407d_wbm__","total":12,"offset":0,"limit":200,"hasMore":false,"entries":[{"uid":"0","comment":"probe entry 0","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 0","enabled":true,"constant":false,"selective":true,"order":0,"truncated":false},{"uid":"1","comment":"probe entry 1","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 1","enabled":true,"constant":false,"selective":true,"order":1,"truncated":false},{"uid":"2","comment":"probe entry 2","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 2","enabled":true,"constant":false,"selective":true,"order":2,"truncated":false},{"uid":"3","comment":"probe entry 3","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 3","enabled":true,"constant":false,"selective":true,"order":3,"truncated":false},{"uid":"4","comment":"probe entry 4","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 4","enabled":true,"constant":false,"selective":true,"order":4,"truncated":false},{"uid":"5","comment":"probe entry 5","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 5","enabled":true,"constant":false,"selective":true,"order":5,"truncated":false},{"uid":"6","comment":"probe entry 6","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 6","enabled":true,"constant":false,"selective":true,"order":6,"truncated":false},{"uid":"7","comment":"probe entry 7","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 7","enabled":true,"constant":false,"selective":true,"order":7,"truncated":false},{"uid":"8","comment":"probe entry 8","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 8","enabled":true,"constant":false,"selective":true,"order":8,"truncated":false},{"uid":"9","comment":"probe entry 9","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 9","enabled":true,"constant":false,"selective":true,"order":9,"truncated":false},{"uid":"10","comment":"probe entry 10","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 10","enabled":true,"constant":false,"selective":true,"order":10,"truncated":false},{"uid":"11","comment":"probe entry 11","keys":["probe"],"secondaryKeys":[],"content":"fulltext content 11","enabled":true,"constant":false,"selective":true,"order":11,"truncated":false}]}
+PASS  world-book groups: prepare first group __loom_verify_7051d7e4407d_wbm__  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_outside__"]
+PASS  world-book groups: prepare first group __loom_verify_7051d7e4407d_wbm_group__  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__","__loom_verify_7051d7e4407d_wbm_outside__"]
+PASS  world-book groups: prepare first group __loom_verify_7051d7e4407d_wbm_outside__  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]
+PASS  world-book groups: new group captures selected books with stable id  — {"version":1,"groups":[{"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d","books":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"],"cardAvatars":[],"chatIds":[],"tags":[],"tagMode":"any"}]}
+PASS  world-book groups: Tag rule is stored on the selected profile for card-tag preview matching  — {"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d","books":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"],"cardAvatars":[],"chatIds":[],"tags":["verify-tag-7051d7e4407d"],"tagMode":"any"}
+PASS  world-book groups: rename preserves group id and members  — {"version":1,"groups":[{"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d renamed","books":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"],"cardAvatars":[],"chatIds":[],"tags":["verify-tag-7051d7e4407d"],"tagMode":"any"}]}
+PASS  world-book groups: renamed group stays selected and renders member actions  — {"group":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","groupDisabled":false,"rows":[{"book":"__loom_verify_1371d101adcc_target__","actions":["编辑","加入分组"]},{"book":"__loom_verify_7051d7e4407d_target__","actions":["编辑","加入分组"]},{"book":"__loom_verify_7051d7e4407d_wbm__","actions":["编辑","移出分组"]},{"book":"__loom_verify_7051d7e4407d_wbm_group__","actions":["编辑","移出分组"]},{"book":"__loom_verify_7051d7e4407d_wbm_outside__","actions":["编辑","加入分组"]},{"book":"Eldoria","actions":["编辑","加入分组"]}],"buttonDisabled":false,"rect":{"x":531.328125,"y":566.890625,"w":66,"h":35},"hit":"<button type=\"button\">移出分组</button>"}
+PASS  world-book groups: member removal does not change global selection  — {"version":1,"groups":[{"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d renamed","books":["__loom_verify_7051d7e4407d_wbm__"],"cardAvatars":[],"chatIds":[],"tags":["verify-tag-7051d7e4407d"],"tagMode":"any"}]}
+PASS  world-book groups: prepare captured selection  — ["__loom_verify_7051d7e4407d_wbm__"]
+PASS  world-book groups: save current enabled replaces group membership  — {"version":1,"groups":[{"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d renamed","books":["__loom_verify_7051d7e4407d_wbm__"],"cardAvatars":[],"chatIds":[],"tags":["verify-tag-7051d7e4407d"],"tagMode":"any"}]}
+PASS  world-book groups: prepare second scenario  — []
+PASS  world-book groups: second scenario selection  — ["__loom_verify_7051d7e4407d_wbm_outside__"]
+PASS  world-book groups: second group has independent membership  — {"version":1,"groups":[{"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d renamed","books":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"],"cardAvatars":[],"chatIds":[],"tags":["verify-tag-7051d7e4407d"],"tagMode":"any"},{"id":"group-9e32a4d3-657d-49e7-8465-cd0e18f5dc8f","name":"Scene B 7051d7e4407d","books":["__loom_verify_7051d7e4407d_wbm_outside__"],"cardAvatars":[],"chatIds":[],"tags":[],"tagMode":"any"}]}
+PASS  world-book groups: switch replaces full global selection  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]
+PASS  world-book groups: switch updates the real native selector  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]
+PASS  world-book groups: enable group merges current selection  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__","__loom_verify_7051d7e4407d_wbm_outside__"]
+PASS  world-book groups: disable group preserves other selected books  — ["__loom_verify_7051d7e4407d_wbm_outside__"]
+PASS  world-book groups: chat change auto applies its bound profile  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]
+PASS  world-book groups: chat binding is stored by current chat id  — {"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d renamed","books":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"],"cardAvatars":[],"chatIds":["__loom_verify_7051d7e4407d_context__ - 2026-12-17@21h14m39s675ms"],"tags":["verify-tag-7051d7e4407d"],"tagMode":"any"}
+PASS  world-book groups: automatic profile fixture is removed and baseline selection restored  — {"names":["__loom_verify_7051d7e4407d_wbm_outside__"],"previous":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]}
+PASS  world-book groups: character-card binding auto applies profile after context change  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]
+PASS  world-book groups: card profile binding uses the avatar file identity  — {"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d renamed","books":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"],"cardAvatars":["__loom_verify_7051d7e4407d_context__.png"],"chatIds":[],"tags":["verify-tag-7051d7e4407d"],"tagMode":"any"}
+PASS  world-book groups: card binding fixture is removed and global selection restored  — {"names":["__loom_verify_7051d7e4407d_wbm_outside__"],"previous":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]}
+PASS  world-book groups: run-owned card receives a temporary tag for preview acceptance  — {"avatar":"__loom_verify_7051d7e4407d_context__.png","name":"__loom_verify_7051d7e4407d_context__","updated":["tags"],"refreshed":true}
+PASS  world-book groups: card-tag rule shows a diff preview without applying automatically  — 角色卡 Tag 命中「Scene A 7051d7e4407d renamed」预览：启用 __loom_verify_7051d7e4407d_wbm__、__loom_verify_7051d7e4407d_wbm_group__；关闭 __loom_verify_7051d7e4407d_wbm_outside__。确认后点击“切换到此组”应用。
+PASS  world-book groups: manual tag preview applies selected profile  — ["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]
+PASS  world-book groups: run-owned card tags are restored after preview acceptance  — {"avatar":"__loom_verify_7051d7e4407d_context__.png","name":"__loom_verify_7051d7e4407d_context__","updated":["tags"],"refreshed":true}
+PASS  world-book groups: tag profile fixture restores global selection  — {"names":["__loom_verify_7051d7e4407d_wbm_outside__"],"previous":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"]}
+PASS  world-book groups: group changes flush before full reload
+PASS  world-book groups: groups and stable ids survive full page reload  — {"version":1,"groups":[{"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d renamed","books":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"],"cardAvatars":[],"chatIds":[],"tags":[],"tagMode":"any"},{"id":"group-9e32a4d3-657d-49e7-8465-cd0e18f5dc8f","name":"Scene B 7051d7e4407d","books":["__loom_verify_7051d7e4407d_wbm_outside__"],"cardAvatars":[],"chatIds":[],"tags":[],"tagMode":"any"}]}
+PASS  world-book groups: global selection survives full page reload  — ["__loom_verify_7051d7e4407d_wbm_outside__"]
+PASS  world-book groups: persisted groups return to manager menu  — [{"value":"","label":"选择一个场景分组"},{"value":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","label":"Scene A 7051d7e4407d renamed · 2 本"},{"value":"group-9e32a4d3-657d-49e7-8465-cd0e18f5dc8f","label":"Scene B 7051d7e4407d · 1 本"}]
+PASS  world-book groups: group deletion does not change selected books  — {"version":1,"groups":[{"id":"group-5055de6e-3d4c-4bd3-894b-cdaea3e55f8b","name":"Scene A 7051d7e4407d renamed","books":["__loom_verify_7051d7e4407d_wbm__","__loom_verify_7051d7e4407d_wbm_group__"],"cardAvatars":[],"chatIds":[],"tags":[],"tagMode":"any"}]}
+PASS  world-book groups: 390px layout has 44px touch targets and no horizontal overflow  — {"left":8,"right":382,"client":372,"scroll":372,"controls":[{"w":48,"h":44,"text":"刷新"},{"w":48,"h":44,"text":"关闭"},{"w":356,"h":44,"text":""},{"w":327,"h":44,"text":"选择一个场景分组Scene A 7051d7e4407d renamed · 2 本"},{"w":327,"h":44,"text":""},{"w":327,"h":44,"text":"匹配任一 Tag匹配全部 Tag"},{"w":161,"h":44,"text":"切换到此组"},{"w":161,"h":44,"text":"启用整组"},{"w":161,"h":44,"text":"关闭整组"},{"w":161,"h":44,"text":"新建分组"},{"w":161,"h":44,"text":"重命名"},{"w":161,"h":44,"text":"保存当前启用"},{"w":161,"h":44,"text":"删除分组"},{"w":161,"h":44,"text":"绑定当前角色卡"},{"w":161,"h":44,"text":"绑定当前对话"},{"w":161,"h":44,"text":"保存 Tag 规则"},{"w":215,"h":44,"text":"__loom_verify_1371d101adcc_target__"},{"w":46,"h":44,"text":"编辑"},{"w":74,"h":44,"text":"加入分组"},{"w":215,"h":44,"text":"__loom_verify_7051d7e4407d_target__"},{"w":46,"h":44,"text":"编辑"},{"w":74,"h":44,"text":"加入分组"},{"w":215,"h":44,"text":"__loom_verify_7051d7e4407d_wbm__"},{"w":46,"h":44,"text":"编辑"},{"w":74,"h":44,"text":"移出分组"},{"w":215,"h":44,"text":"__loom_verify_7051d7e4407d_wbm_group__"},{"w":46,"h":44,"text":"编辑"},{"w":74,"h":44,"text":"移出分组"},{"w":215,"h":44,"text":"__loom_verify_7051d7e4407d_wbm_outside__"},{"w":46,"h":44,"text":"编辑"},{"w":74,"h":44,"text":"加入分组"},{"w":215,"h":44,"text":"Eldoria"},{"w":46,"h":44,"text":"编辑"},{"w":74,"h":44,"text":"加入分组"}]}
+PASS  world-book groups: stale group references are visible for repair
+PASS  world-book groups: stale group switch leaves selection unchanged
+PASS  world-book groups: empty group explicitly explains that switching clears global activation
+PASS  world-book groups: empty group switch clears global selection  — []
+PASS  world-book groups: disabling removes manager panel, launcher and scoped style
+PASS  world-book groups: reenabling mounts exactly one panel and launcher
+PASS  world-book groups: cleanup restores original selection and removes extra fixture books
+PASS  the manager opens the selected world book
+PASS  the manager searches complete entry content  — {"uids":["11","10","1"],"label":true}
+PASS  the manager edits an advanced native entry setting  — {"ok":true,"uid":"11"}
+PASS  the manager reports the advanced field save
+PASS  the advanced field reached the original world entry  — {"uid":11,"key":["probe"],"keysecondary":[],"comment":"probe entry 11","content":"fulltext content 11","constant":false,"vectorized":true,"selective":true,"selectiveLogic":0,"addMemo":false,"order":11,"position":0,"disable":false,"ignoreBudget":false,"excludeRecursion":false,"preventRecursion":false,"matchPersonaDescription":false,"matchCharacterDescription":false,"matchCharacterPersonality":false,"matchCharacterDepthPrompt":false,"matchScenario":false,"matchCreatorNotes":false,"delayUntilRecursion":0,"probability":100,"useProbability":true,"depth":4,"outletName":"","group":"","groupOverride":false,"groupWeight":100,"scanDepth":null,"caseSensitive":null,"matchWholeWords":null,"useGroupScoring":null,"automationId":"","role":0,"sticky":null,"cooldown":null,"delay":null,"triggers":[]}
+PASS  the manager panel closes from its launcher
+PASS  no Loom-related console errors
+PASS  cleanup world __loom_verify_7051d7e4407d_target__
+PASS  cleanup world __loom_verify_7051d7e4407d_scratch__
+PASS  cleanup world __loom_verify_7051d7e4407d_copy__
+PASS  cleanup world __loom_verify_7051d7e4407d_rename_src__
+PASS  cleanup world __loom_verify_7051d7e4407d_rename_dst__
+PASS  cleanup world __loom_verify_7051d7e4407d_wbm__
+PASS  cleanup world __loom_verify_7051d7e4407d_wbm_group__
+PASS  cleanup world __loom_verify_7051d7e4407d_wbm_outside__
+PASS  cleanup world __loom_verify_7051d7e4407d_rename_link_src__
+PASS  cleanup world __loom_verify_7051d7e4407d_rename_link_dst__
+PASS  cleanup card __loom_verify_7051d7e4407d_context__
+PASS  cleanup card __loom_verify_7051d7e4407d_char__
+PASS  cleanup card __loom_verify_7051d7e4407d_chat__
+PASS  cleanup card __loom_verify_7051d7e4407d_card_create__
+PASS  cleanup card __loom_verify_7051d7e4407d_rename_link_card__
+PASS  cleanup removes only run-owned scripts
+PASS  cleanup restores original settings and confirms disk save
+PASS  cleanup chat __loom_verify_7051d7e4407d_context__
+PASS  cleanup chat __loom_verify_7051d7e4407d_char__
+PASS  cleanup chat __loom_verify_7051d7e4407d_chat__
+PASS  cleanup chat __loom_verify_7051d7e4407d_card_create__
+PASS  cleanup chat __loom_verify_7051d7e4407d_rename_link_card__
+
+87/87 checks passed

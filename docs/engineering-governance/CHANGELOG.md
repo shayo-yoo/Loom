@@ -1,5 +1,9 @@
 # Change Log
 
+## [CHG-20261217-069](history/recent/CHG-20261217-069.md) — FEATURE / EXTENSION / TEST / DOCS
+
+世界书管理器 0.5.0：条目行内立即启停；场景档案可绑定角色卡/对话，并支持角色卡 Tag 预览应用。
+
 ## [CHG-20261216-068](history/recent/CHG-20261216-068.md) — FEATURE / EXTENSION / TEST / DOCS
 
 Loom 0.49.0 / 世界书管理器 0.4.1：合并上游 40 字段原生条目编辑、全文搜索、筛选、排序和虚拟列表；保留全局启停与场景分组。

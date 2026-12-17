@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGroup, groupSelection, normalizeGroups, removeGroup, updateGroup } from './groups.js';
+import { createGroup, groupSelection, matchingGroups, normalizeGroups, removeGroup, updateGroup } from './groups.js';
 
 const empty = () => ({ version: 1, groups: [] });
-const scene = () => ({ id: 'scene-1', name: '旅途', books: ['地图', '城市'] });
+const scene = () => ({ id: 'scene-1', name: '旅途', books: ['地图', '城市'], cardAvatars: [], chatIds: [], tags: [], tagMode: 'any' });
 const stored = () => ({ version: 1, groups: [scene()] });
 
 test('normalization accepts only the supported persisted schema', () => {
@@ -15,7 +15,7 @@ test('normalization accepts only the supported persisted schema', () => {
 test('normalization keeps missing references and exact book names, and detaches data', () => {
     const raw = { version: 1, groups: [{ id: 'scene-1', name: '  旅途  ', books: ['地图', '已被改名的书', '地图', ' 城市 '] }] };
     const result = normalizeGroups(raw);
-    assert.deepEqual(result, { version: 1, groups: [{ id: 'scene-1', name: '旅途', books: ['地图', '已被改名的书', ' 城市 '] }] });
+    assert.deepEqual(result, { version: 1, groups: [{ ...scene(), name: '旅途', books: ['地图', '已被改名的书', ' 城市 '] }] });
     result.groups[0].books.push('新书');
     assert.deepEqual(raw.groups[0].books, ['地图', '已被改名的书', '地图', ' 城市 ']);
 });
@@ -39,10 +39,10 @@ test('create, update and remove keep ids stable and do not mutate input snapshot
     const before = stored();
     const created = createGroup(before, { id: 'scene-2', name: '  地牢  ', books: ['怪物', '怪物'] });
     assert.deepEqual(before, stored());
-    assert.deepEqual(created.groups[1], { id: 'scene-2', name: '地牢', books: ['怪物'] });
+    assert.deepEqual(created.groups[1], { ...scene(), id: 'scene-2', name: '地牢', books: ['怪物'] });
     const updated = updateGroup(created, 'scene-2', { name: '地下城', books: [] });
-    assert.deepEqual(updated.groups[1], { id: 'scene-2', name: '地下城', books: [] });
-    assert.deepEqual(created.groups[1], { id: 'scene-2', name: '地牢', books: ['怪物'] });
+    assert.deepEqual(updated.groups[1], { ...scene(), id: 'scene-2', name: '地下城', books: [] });
+    assert.deepEqual(created.groups[1], { ...scene(), id: 'scene-2', name: '地牢', books: ['怪物'] });
     const removed = removeGroup(updated, 'scene-1');
     assert.deepEqual(removed.groups, [updated.groups[1]]);
     removed.groups[0].books.push('新书');
@@ -128,4 +128,21 @@ test('invalid selection modes and invalid names are rejected', () => {
     assert.throws(() => groupSelection({ ...input, members: [null] }), { code: 'INVALID_GROUP' });
     assert.throws(() => groupSelection({ ...input, current: new Array(1) }), { code: 'INVALID_GROUP' });
     assert.throws(() => groupSelection({ ...input, available: '地图' }), { code: 'INVALID_GROUP' });
+});
+
+test('profiles retain card and chat links plus card-tag rules across normalization', () => {
+    const profile = { ...scene(), cardAvatars: ['alice.png'], chatIds: ['chat-1'], tags: ['fantasy', 'quest'], tagMode: 'all' };
+    const state = { version: 1, groups: [profile] };
+    assert.deepEqual(matchingGroups(state, { chatId: 'chat-1', avatar: 'alice.png', currentTags: ['fantasy'] }), { automatic: [profile], chat: [profile], cards: [profile], suggested: [] });
+    assert.deepEqual(matchingGroups(state, { currentTags: ['fantasy', 'quest'] }).suggested, [profile]);
+    assert.deepEqual(matchingGroups(state, { currentTags: ['fantasy'] }).suggested, []);
+    assert.deepEqual(normalizeGroups(state), state);
+});
+
+test('malformed profile bindings are rejected without losing valid legacy groups', () => {
+    const legacy = { id: 'old', name: '旧场景', books: ['地图'] };
+    const valid = { ...scene(), cardAvatars: ['alice.png'], chatIds: ['chat-1'], tags: ['fantasy'], tagMode: 'any' };
+    assert.deepEqual(normalizeGroups({ version: 1, groups: [legacy, { ...valid, chatIds: [null] }, valid] }).groups, [
+        { ...legacy, cardAvatars: [], chatIds: [], tags: [], tagMode: 'any' }, valid,
+    ]);
 });

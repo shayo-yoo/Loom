@@ -25,7 +25,9 @@ export const managerStyles = `
 .loom-wbm-filters { display: flex; flex-direction: column; gap: 8px; }
 .loom-wbm-scroll { overflow: auto; min-height: 0; flex: 1; overscroll-behavior: contain; }
 .loom-wbm-books button { display: block; width: 100%; text-align: left; margin-bottom: 4px; overflow-wrap: anywhere; }
-#loom_wbm_panel .wbm-group-box { display: flex; flex-direction: column; gap: 7px; padding: 8px; border: 1px solid var(--SmartThemeBorderColor, #777); border-radius: 8px; flex-shrink: 0; }
+#loom_wbm_panel .wbm-group-box { display: flex; flex-direction: column; gap: 7px; padding: 8px; border: 1px solid var(--SmartThemeBorderColor, #777); border-radius: 8px; flex: 0 1 52%; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+#loom_wbm_panel .wbm-group-box > * { flex-shrink: 0; }
+#loom_wbm_panel .wbm-group-box textarea { min-height: 64px; max-height: 96px; resize: vertical; flex: none; }
 #loom_wbm_panel .wbm-group-box > strong { font-size: 14px; }
 #loom_wbm_panel .wbm-group-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 #loom_wbm_panel .wbm-group-actions button { width: 100%; text-align: center; margin: 0; padding: 6px 4px; font-size: 12px; }
@@ -37,7 +39,10 @@ export const managerStyles = `
 #loom_wbm_panel .wbm-book-row > label span { flex: 1; overflow-wrap: anywhere; }
 #loom_wbm_panel .wbm-book-row > label input { width: 22px; height: 22px; min-height: 22px; flex: none; padding: 0; }
 #loom_wbm_panel .wbm-book-row > button { width: auto; margin: 0; font-size: 12px; }
-#loom_wbm_panel .loom-wbm-entry { height: 58px; min-height: 58px; max-height: 58px; margin: 0; width: 100%; display: block; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#loom_wbm_panel .loom-wbm-entry-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; min-height: 58px; border-bottom: 1px solid var(--SmartThemeBorderColor, #555); }
+#loom_wbm_panel .loom-wbm-entry { height: 56px; min-height: 56px; max-height: 56px; margin: 0; width: 100%; display: block; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#loom_wbm_panel .loom-wbm-entry-toggle { display: grid; place-items: center; min-height: 44px; min-width: 44px; cursor: pointer; }
+#loom_wbm_panel .loom-wbm-entry-toggle input { width: 22px; height: 22px; margin: 0; padding: 0; cursor: pointer; }
 .loom-wbm-entry small { display: block; opacity: .75; }
 .loom-wbm-selected { outline: 2px solid var(--SmartThemeQuoteColor,#8af); outline-offset: -2px; }
 #loom_wbm_panel textarea { width: 100%; resize: vertical; min-height: 100px; flex: 1; }

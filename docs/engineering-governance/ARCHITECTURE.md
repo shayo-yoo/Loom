@@ -1,5 +1,9 @@
 # Architecture
 
+## 0.5.0 世界书条目快捷启停与上下文档案
+
+world-book-manager 0.5.0 在原生 40 字段编辑器和全局场景组上增加条目单字段立即启停，以及角色卡头像/对话 ID 到档案的显式关联和角色卡 Tag 预览规则。分组数据仍保存在 `worldBookGroups` owned state；新增可选字段向后兼容，旧分组读取时自动采用空默认值。唯一对话关联优先于角色卡关联并在聊天切换事件后应用全局书目集合；Tag 匹配只展示差异，用户确认前不写入全局选择。档案关系不修改 SillyTavern 原生 `extensions.world` 或 `chat_metadata.world_info`，也不影响条目启用或上下文注入。Core、Host 公共接口、Host 权限和 UI 通用组件均未修改。
+
 ## 0.4.1 世界书管理器上游编辑器合并
 
 普通 world-book-manager 0.4.1 保留 `world-book-manager` 稳定 ID 和 `worldBookGroups` owned state，在原有整书全局选择/场景分组之上合入上游 0.4.1 的 40 字段原生编辑器、搜索/筛选/排序和虚拟列表。扩展自身以 provider `world-book-manager` 注册独立的 `worlds.entry.update`，复用 `host.worldinfo.write` 权限与 Loom 公共能力运行时；Host 的 8 字段通用写入契约及 Core/Host 代码均不扩展。字段、nullable 与差量写入约束见 [API 索引](API_INDEX.md)、[字段矩阵](../../extensions/world-book-manager/NATIVE_FIELDS.md)、[ADR-009](decisions/ADR-20261216-009.md) 和 [CHG-068](history/recent/CHG-20261216-068.md)。
