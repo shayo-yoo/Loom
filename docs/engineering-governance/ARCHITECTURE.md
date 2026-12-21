@@ -1,3 +1,6 @@
+## 2026-12-22 / 0.52.0 独立业务扩展仓库
+
+世界书管理器由 shayo-yoo/world-book-manager 维护，角色面板由 shayo-yoo/character-panel 维护；两者不再随 Loom 主仓打包。Loom 扩展管理器仍通过 URL 扩展来源安装、启停、重载、移除和检查更新，扩展 ID 与自身状态格式保持不变。业务模块和版本发布从 Loom 主仓解耦，Core/Host/UI 公共契约不变。详情见 CHG-20261222-077 与 ADR-20261222-013。
 ## 2026-12-22 / 0.51.0 统一扩展安装与管理
 
 [ADR-20261222-012](decisions/ADR-20261222-012.md) 将仓库内置、模块 URL、离线包和脚本呈现为 Loom UI 同一扩展管理列表。列表复用状态展示和启用/停用、重新加载、移除操作；脚本编辑和本地包 GitHub 查更/更新预览作为对应行的专属操作，安装统计、批量重试与全量 GitHub 检查由同区导入工具保留。内部 installation-provider registry 只负责把来源清单和生命周期操作接入 UI，不成为扩展作者 API。
@@ -22,7 +25,7 @@ world-book-manager 0.5.0 在原生 40 字段编辑器和全局场景组上增加
 
 ## 0.4.1 世界书管理器上游编辑器合并
 
-普通 world-book-manager 0.4.1 保留 `world-book-manager` 稳定 ID 和 `worldBookGroups` owned state，在原有整书全局选择/场景分组之上合入上游 0.4.1 的 40 字段原生编辑器、搜索/筛选/排序和虚拟列表。扩展自身以 provider `world-book-manager` 注册独立的 `worlds.entry.update`，复用 `host.worldinfo.write` 权限与 Loom 公共能力运行时；Host 的 8 字段通用写入契约及 Core/Host 代码均不扩展。字段、nullable 与差量写入约束见 [API 索引](API_INDEX.md)、[字段矩阵](../../extensions/world-book-manager/NATIVE_FIELDS.md)、[ADR-009](decisions/ADR-20261216-009.md) 和 [CHG-068](history/recent/CHG-20261216-068.md)。
+普通 world-book-manager 0.4.1 保留 `world-book-manager` 稳定 ID 和 `worldBookGroups` owned state，在原有整书全局选择/场景分组之上合入上游 0.4.1 的 40 字段原生编辑器、搜索/筛选/排序和虚拟列表。扩展自身以 provider `world-book-manager` 注册独立的 `worlds.entry.update`，复用 `host.worldinfo.write` 权限与 Loom 公共能力运行时；Host 的 8 字段通用写入契约及 Core/Host 代码均不扩展。字段、nullable 与差量写入约束见 [API 索引](API_INDEX.md)、[字段矩阵](https://github.com/shayo-yoo/world-book-manager/blob/main/NATIVE_FIELDS.md)、[ADR-009](decisions/ADR-20261216-009.md) 和 [CHG-068](history/recent/CHG-20261216-068.md)。
 
 ## 0.49.0 世界书全局选择与场景分组
 

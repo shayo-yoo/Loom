@@ -85,7 +85,7 @@
 
 ## 关联现有契约
 
-- 当前扩展实现：[world-book-manager](../../extensions/world-book-manager/)。
+- 当前扩展实现：[world-book-manager](https://github.com/shayo-yoo/world-book-manager/tree/main/)。
 - Host 已有角色标签读能力与角色详情能力、角色/对话绑定数据结构参考：[Loom Host](../../Loom%20Host/index.js)。
 - 现有权限、世界书条目、全局选择契约：[API 索引](../engineering-governance/API_INDEX.md)。
 - 本文已记录本轮确认的产品方向；Host capability 缺口和 ST 版本数据结构仍需实现前验证。

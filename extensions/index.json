@@ -2,22 +2,6 @@
   "version": 1,
   "extensions": [
     {
-      "id": "character-panel",
-      "name": "角色面板",
-      "version": "0.1.0",
-      "author": "loom",
-      "description": "示例扩展：把等级/经验/金币/背包渲染成消息内面板，把变化编译成自然语言注入上下文，并接受 AI 回执改动数据。",
-      "manifest": "extensions/character-panel/manifest.json",
-      "entry": "extensions/character-panel/index.js",
-      "dependencies": [],
-      "permissions": [
-        "host.prompt.inject",
-        "host.chat.read",
-        "host.chat.write"
-      ],
-      "contentHash": "fnv1a64:df753c58a2490eef"
-    },
-    {
       "id": "hello-loom",
       "name": "Hello Loom",
       "version": "0.1.0",
@@ -28,21 +12,6 @@
       "dependencies": [],
       "permissions": [],
       "contentHash": "fnv1a64:3d672977ff5c3cf3"
-    },
-    {
-      "id": "world-book-manager",
-      "name": "世界书管理器",
-      "version": "0.7.1",
-      "author": "loom",
-      "description": "管理原生世界书与条目，支持批量操作、导入导出和场景档案。",
-      "manifest": "extensions/world-book-manager/manifest.json",
-      "entry": "extensions/world-book-manager/index.js",
-      "dependencies": [],
-      "permissions": [
-        "host.worldinfo.write",
-        "host.worldinfo.manage"
-      ],
-      "contentHash": "fnv1a64:44bcb7b47490f217"
     }
   ]
 }

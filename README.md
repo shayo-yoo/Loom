@@ -11,13 +11,13 @@ Loom 根目录的 [manifest.json](manifest.json) 是 **ST 扩展清单**。把�
 - 本机 2026-12-11 已修复：当前 [ST 页面](http://127.0.0.1:8100/) 是 ST 1.19.1，实际用户安装目录是 [Loom 联接](<D:/APP/SillyTavern-1.19.1/data/default-user/extensions/Loom>)，目标为 [本地源码](<E:/DSH/Loom>)。旧 ST 中的 Loom-main 是独立副本，不会被当前服务发现；本轮没有覆盖它。
 - 联接以源码为唯一部署来源；源目录需保留。ST 的更新/分支操作也会作用于源仓库，日常开发应直接管理该仓库，不重复安装第二份 Loom。其它设备请使用各自实际服务器的目录。
 
-刷新 ST 后，在魔杖菜单点 **Loom**，或在扩展设置中展开 **Loom** 再点“打开 Loom 面板”。若不显示，检查 [本机发现接口](http://127.0.0.1:8100/api/extensions/discover) 是否包含 third-party/Loom，再检查当前 ST 上的清单资源是否 HTTP 200；本机清单地址为 [manifest](http://127.0.0.1:8100/scripts/extensions/third-party/Loom/manifest.json)。浏览器控制台的 `LoomUI.isReady()` 为 true 且 `Loom.getRuntimeInfo().version` 为 0.51.0，表示当前框架已加载。安装修复时的历史检查见 [本机安装修复记录](docs/engineering-governance/history/recent/CHG-20261211-056.md)。
+刷新 ST 后，在魔杖菜单点 **Loom**，或在扩展设置中展开 **Loom** 再点“打开 Loom 面板”。若不显示，检查 [本机发现接口](http://127.0.0.1:8100/api/extensions/discover) 是否包含 third-party/Loom，再检查当前 ST 上的清单资源是否 HTTP 200；本机清单地址为 [manifest](http://127.0.0.1:8100/scripts/extensions/third-party/Loom/manifest.json)。浏览器控制台的 `LoomUI.isReady()` 为 true 且 `Loom.getRuntimeInfo().version` 为 0.52.0，表示当前框架已加载。安装修复时的历史检查见 [本机安装修复记录](docs/engineering-governance/history/recent/CHG-20261211-056.md)。
 
 ## 现在能做什么
 
 - 普通扩展独立注册、发现、自调用和组合能力；显式契约版本、调用链授权与停用取消无需 Core 业务白名单。可运行的 [A/B/C 样例](examples/capability-ecosystem/README.md) 覆盖缺失、停用和不兼容更新降级。
 - 以声明的能力读写宿主数据：世界书（浏览/编辑/整本导入导出改名）、角色卡字段、聊天消息（追加/编辑/删除）、扩展自有设置与持久状态。
-- 内置世界书管理器 0.4.1 可搜索、筛选、排序并编辑 40 项原生条目设置，也可快速启停全局世界书和保存日常、战斗等场景分组后整组切换；角色/聊天/persona 绑定与条目自身启用状态保持各自语义。详见[使用指南](docs/guides/world-book-manager.md)。
+- 世界书管理器和角色面板由独立仓库维护，均可通过 Loom 面板的扩展安装管理器安装并单独更新：[世界书管理器](https://github.com/shayo-yoo/world-book-manager)支持原生条目编辑、批量操作和场景档案；[角色面板](https://github.com/shayo-yoo/character-panel)提供消息内面板、上下文注入和 AI 回执。
 - Loom 0.51.0 将仓库内置、模块 URL、离线包和脚本统一合入“安装与扩展”管理列表，共用状态及启用/停用、重新加载和移除；脚本可从列表进入编辑器。离线包保留预览、SHA-256 校验、账户隔离存储、GitHub 更新预览和失败回滚。ZIP、文件夹或根目录文件入口也在同一面板，包字节仍保存在当前浏览器/地址/酒馆账户。用法见 [本地导入指南](docs/guides/local-extension-import.md)。仓库内开发仍可放入 `extensions/<id>/` 后运行 `npm run extensions:index`。
 - 小功能用**脚本**：面板里粘贴一个 ES 模块即可运行，不需要目录与清单；脚本有独立身份，刷新后自动恢复。
 - 用 `LoomUI` 的内置组件搭建声明式视图；0.47.0 增加轻量作者入口 `forExtension(id).mount(...)`、实例级有限 JSON UI state、受控输入绑定、field/action/feedback 节点和本地分页，按 key 增量更新并随扩展生命周期清理。UI state 不自动持久化；显式保存请使用扩展自己的 Core state API。旧 `createView`、`mountToSlot`、组件注册及视图树 API 继续兼容。参见 [UI 作者指南](docs/guides/ui-authoring.md) 与[独立示例](examples/ui-authoring/README.md)。
@@ -31,7 +31,7 @@ Loom 根目录的 [manifest.json](manifest.json) 是 **ST 扩展清单**。把�
 Loom Core/      运行时：注册表、能力执行、权限、事件、状态、扩展装载
 Loom Host/      SillyTavern 适配器：把酒馆数据暴露成能力
 Loom UI/        面板与通用界面系统（组件、视图引擎、安装器）
-extensions/     扩展包（hello-loom、世界书管理器、角色面板）
+extensions/     Loom 随仓库提供的示例扩展（hello-loom）；业务扩展在各自仓库维护
 examples/       独立能力提供者、调用者与组合样例
 scripts/        扩展索引生成（npm run extensions:index）
 tests/browser/  真实浏览器端到端验证

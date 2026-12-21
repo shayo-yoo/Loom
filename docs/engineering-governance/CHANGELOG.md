@@ -4,9 +4,17 @@
 
 # Change Log
 
+## [CHG-20261222-077](history/recent/CHG-20261222-077.md) — FEATURE / ARCH / EXTENSION / TEST / DOCS
+
+Loom 0.52.0：世界书管理器与角色面板独立发布，仍使用 Loom 原生统一扩展安装管理器。
+
 ## [CHG-20261222-076](history/recent/CHG-20261222-076.md) — FEATURE / ARCH / UI / TEST / DOCS
 
 Loom 0.51.0：仓库内置、URL 与离线包统一进入 Loom 本体扩展管理列表；共用状态和启停/重载/移除，离线包继续使用自身校验、账户存储及回滚适配器。
+
+## [CHG-20261221-075](history/recent/CHG-20261221-075.md) — FIX / EXTENSION / TEST / DOCS
+
+世界书管理器 0.7.2：修复条目启用/未启用分组无法折叠的问题，条目行现在位于对应折叠分组内。
 
 ## [CHG-20261221-074](history/recent/CHG-20261221-074.md) — FIX / EXTENSION / UI / TEST / DOCS
 

@@ -35,7 +35,6 @@ import { probeLocalImporter } from './local-importer.mjs';
 import { probePermissionManager } from './permission-manager.mjs';
 import { probeUiAuthoring } from './ui-authoring.mjs';
 import { probeUiStyling } from './ui-styling.mjs';
-import { probeWorldBookGroups } from './world-book-manager.mjs';
 
 const RUN_ID = randomUUID().replaceAll('-', '').slice(0, 12);
 const fixtureName = label => '__loom_verify_' + RUN_ID + '_' + label + '__';
@@ -1577,123 +1576,6 @@ async function probeExtensionInstall(cdp) {
         JSON.stringify(removed));
 }
 
-const WBM_BOOK = fixtureName('wbm');
-const WBM_GROUP_BOOK = fixtureName('wbm_group');
-const WBM_OUTSIDE_BOOK = fixtureName('wbm_outside');
-
-async function probeWorldBookManager(cdp) {
-    // The bundled manager is user-visible: activate it, load a book, search its
-    // complete content, and save an advanced native field through the editor.
-    const ready = await cdp.waitFor(
-        "return window.Loom?.getExtensionState('world-book-manager')?.state === 'active' ? true : false;",
-        SETTLE_TIMEOUT_MS, 'world-book-manager active',
-    );
-    assertThat('the bundled world-book manager activates', ready === true);
-
-    const launcher = await cdp.evaluate(`return {
-        button: Boolean(document.getElementById('loom_wbm_button')),
-        panel: Boolean(document.getElementById('loom_wbm_panel')),
-        hidden: document.getElementById('loom_wbm_panel')?.style.display === 'none',
-    };`);
-    assertThat('the manager launcher and panel are mounted',
-        launcher.button === true && launcher.panel === true && launcher.hidden === true,
-        JSON.stringify(launcher));
-
-    const scratch = await cdp.evaluate(`const Loom = window.Loom;
-        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
-            Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
-        }
-        if (!Loom.checkPermission('verify-probe', 'host.worldinfo.manage')) Loom.grantPermission('verify-probe', 'host.worldinfo.manage');
-        if (!Loom.checkPermission('verify-probe', 'host.worldinfo.write')) Loom.grantPermission('verify-probe', 'host.worldinfo.write');
-        const created = await Loom.executeCapability('loom-host', 'worlds.create', { name: ${JSON.stringify(WBM_BOOK)} }, { caller: 'verify-probe' });
-        let entriesOk = true;
-        for (let index = 0; index < 12; index += 1) {
-            const entry = await Loom.executeCapability('loom-host', 'worlds.entry.create',
-                { name: ${JSON.stringify(WBM_BOOK)}, entry: { comment: 'probe entry ' + index, content: 'fulltext content ' + index, keys: ['probe'], order: index } },
-                { caller: 'verify-probe' });
-            entriesOk = entriesOk && entry.success === true;
-        }
-        Loom.grantPermission('world-book-manager', 'host.worldinfo.write');
-        document.getElementById('loom_wbm_button').click();
-        return { created: created.success === true, entry: entriesOk, error: created.error?.code ?? null };`);
-    assertThat('the scratch book for the manager is ready', scratch.created === true && scratch.entry === true, JSON.stringify(scratch));
-
-    await probeWorldBookGroups(cdp, assertThat, {
-        books: [WBM_BOOK, WBM_GROUP_BOOK, WBM_OUTSIDE_BOOK], runId: RUN_ID,
-        url: ST_URL, hostReady: waitForHostReady,
-    });
-
-    await cdp.evaluate(`const Loom = window.Loom;
-        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
-            Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
-        }
-        if (Loom.getExtensionState('verify-probe')?.state === 'loaded') Loom.activateExtension('verify-probe');
-        const panel = document.getElementById('loom_wbm_panel');
-        if (panel.style.display === 'none') document.getElementById('loom_wbm_button').click();`);
-    await cdp.waitFor(
-        `const panel = document.getElementById('loom_wbm_panel');
-        return [...(panel?.querySelectorAll('.wbm-book-row button[data-book]') ?? [])]
-            .find(button => button.dataset.book === ${JSON.stringify(WBM_BOOK)}) || false;`,
-        SETTLE_TIMEOUT_MS, 'manager listing loaded after group probe',
-    );
-    await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        [...panel.querySelectorAll('.wbm-book-row button[data-book]')]
-            .find(button => button.dataset.book === ${JSON.stringify(WBM_BOOK)})?.click();`);
-    const loaded = await cdp.waitFor(
-        `return document.querySelector('#loom_wbm_panel .loom-wbm-entry[data-uid]')?.dataset.uid || false;`,
-        SETTLE_TIMEOUT_MS, 'scratch book entries loaded',
-    );
-    assertThat('the manager opens the selected world book', Boolean(loaded));
-
-    const searched = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        const search = panel.querySelector('input[aria-label="搜索条目"]');
-        search.value = 'fulltext content 1';
-        search.dispatchEvent(new Event('input', { bubbles: true }));
-        const uids = [...panel.querySelectorAll('.loom-wbm-entry[data-uid]')].map(button => button.dataset.uid);
-        return { uids, label: panel.textContent.includes('3 / 12 条') };`);
-    assertThat('the manager searches complete entry content',
-        searched.uids.length === 3 && searched.label === true,
-        JSON.stringify(searched));
-
-    const edited = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        const search = panel.querySelector('input[aria-label="搜索条目"]');
-        search.value = '';
-        search.dispatchEvent(new Event('input', { bubbles: true }));
-        const row = panel.querySelector('.loom-wbm-entry[data-uid]');
-        if (!row) return { ok: false, reason: 'no entry rendered' };
-        const targetUid = row.dataset.uid;
-        row.click();
-        const settings = [...panel.querySelectorAll('details.loom-wbm-settings')]
-            .find(section => section.querySelector('input[data-field="vectorized"]'));
-        settings?.querySelector('summary')?.click();
-        const advanced = panel.querySelector('input[data-field="vectorized"]');
-        if (!advanced) return { ok: false, reason: 'advanced vectorized field not mounted' };
-        advanced.checked = true;
-        advanced.dispatchEvent(new Event('input', { bubbles: true }));
-        advanced.dispatchEvent(new Event('change', { bubbles: true }));
-        const save = [...panel.querySelectorAll('button')].find(button => button.textContent === '保存');
-        if (!save || save.disabled) return { ok: false, reason: 'save button stayed disabled' };
-        save.click();
-        return { ok: true, uid: targetUid };`);
-    assertThat('the manager edits an advanced native entry setting', edited.ok === true, JSON.stringify(edited));
-    const saved = await cdp.waitFor(
-        `return document.querySelector('#loom_wbm_panel .wbm-status')?.textContent.includes('已保存') || false;`,
-        SETTLE_TIMEOUT_MS, 'advanced field save completed',
-    );
-    assertThat('the manager reports the advanced field save', Boolean(saved));
-
-    const persisted = await cdp.evaluate(`return await window.Loom.executeCapability('loom-host', 'worlds.export',
-        { name: ${JSON.stringify(WBM_BOOK)} }, { caller: 'verify-probe' });`);
-    const worldEntries = persisted.data?.data?.entries;
-    const changed = worldEntries && Object.entries(worldEntries).find(([key, entry]) => String(entry.uid ?? key) === edited.uid)?.[1];
-    assertThat('the advanced field reached the original world entry',
-        persisted.success === true && changed?.vectorized === true,
-        JSON.stringify(changed ?? persisted.error));
-
-    const closed = await cdp.evaluate(`document.getElementById('loom_wbm_button').click();
-        return document.getElementById('loom_wbm_panel').style.display === 'none';`);
-    assertThat('the manager panel closes from its launcher', closed === true);
-}
 async function probeButtonLayout(cdp) {
     // SillyTavern's global `.menu_button { width: min-content }` used to collapse
     // Loom's labels to one word and wrap the rest vertically. These checks pin
@@ -1778,7 +1660,7 @@ async function probePanelSections(cdp) {
     const rescanned = await cdp.evaluate(`return { ids: await window.LoomUI.rescanExtensions(), problems: window.LoomUI.getInstallProblems() };`);
     assertThat('rescan re-reads the index without a reload',
         Array.isArray(rescanned.ids) && rescanned.ids.includes('hello-loom')
-        && rescanned.ids.includes('world-book-manager') && rescanned.problems.length === 0,
+        && rescanned.problems.length === 0,
         JSON.stringify(rescanned));
 
     // Script editing through the real buttons: load, change, save, observe new behaviour.
@@ -2150,124 +2032,6 @@ async function probeBlockRendering(cdp) {
         cleaned.widgets === 0 && cleaned.blocks === 0, JSON.stringify(cleaned));
 }
 
-async function probeCharacterPanel(cdp) {
-    await cdp.waitFor(
-        "return window.Loom?.getExtensionState('character-panel')?.state === 'active' ? true : false;",
-        SETTLE_TIMEOUT_MS, 'character panel active',
-    );
-    // Start from a known state so the probe does not depend on earlier runs.
-    const baseline = await cdp.evaluate(`const Loom = window.Loom;
-        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
-            Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
-        }
-        // The manifest declares these, so activation raises consent requests; approving
-        // them here is what the user does in the prompt.
-        for (const permission of ['host.prompt.inject', 'host.chat.read', 'host.chat.write']) {
-            if (!Loom.checkPermission('character-panel', permission)) {
-                Loom.grantPermission('character-panel', permission);
-            }
-        }
-        const reset = await Loom.executeCapability('character-panel', 'panel.reset', null, { caller: 'verify-probe' });
-        const state = await Loom.executeCapability('character-panel', 'panel.get', null, { caller: 'verify-probe' });
-        const marker = await Loom.executeCapability('character-panel', 'panel.block', null, { caller: 'verify-probe' });
-        return { reset: reset.success, state: state.data, marker: marker.data };`);
-    assertThat('the demo extension resets to a known state',
-        baseline.reset === true && baseline.state?.level === 1 && baseline.state?.gold === 10,
-        JSON.stringify(baseline.state));
-    assertThat('the extension exposes the marker to embed',
-        typeof baseline.marker === 'string' && baseline.marker.includes('\u27E6loom:character.panel\u27E7'),
-        JSON.stringify(baseline.marker));
-
-    // A marker already in a loaded message renders on its own at boot. The harness can
-    // never assert that in the user's chat, so it drives the same code path through a
-    // synthetic message: refreshBlocks walks `.mes[mesid]`, so this is the real renderer.
-    const rendered = await cdp.evaluate(`const host = document.createElement('div');
-        host.id = 'loom_panel_probe';
-        host.innerHTML = '<div class="mes" mesid="900"><div class="mes_text">角色 '
-            + '\\u27E6loom:character.panel\\u27E7\\u27E6/loom\\u27E7 结束</div></div>';
-        document.body.append(host);
-        window.LoomUI.refreshBlocks(host);
-        const widget = host.querySelector('.loom-block[data-loom-block="character.panel"]');
-        return {
-            text: widget?.textContent ?? null,
-            hidden: widget?.hidden ?? null,
-            markerGone: !host.textContent.includes('\\u27E6loom:'),
-        };`);
-    assertThat('the panel renders level, gold and an empty bag',
-        rendered.hidden === false && rendered.markerGone === true
-        && /Lv\.1/.test(rendered.text ?? '') && /金币 10/.test(rendered.text ?? '')
-        && /背包是空的/.test(rendered.text ?? ''),
-        JSON.stringify(rendered));
-
-    // A change must update state, re-render the mounted widget and rewrite the injection.
-    const applied = await cdp.evaluate(`const Loom = window.Loom;
-        const result = await Loom.executeCapability('character-panel', 'panel.apply',
-            { op: 'item', name: '药水', delta: 2 }, { caller: 'verify-probe' });
-        const context = window.SillyTavern.getContext();
-        const injected = context.extensionPrompts?.['loom:character-panel:status']?.value ?? null;
-        const widget = document.querySelector('#loom_panel_probe .loom-block[data-loom-block="character.panel"]');
-        return { result, injected, text: widget?.textContent ?? null };`);
-    assertThat('applying a change updates the state and the panel',
-        applied.result.success === true && applied.result.data?.state?.items?.药水 === 2
-        && /药水 ×2/.test(applied.text ?? ''),
-        JSON.stringify({ data: applied.result.data, text: applied.text }));
-    assertThat('the change is compiled into natural-language prompt text',
-        typeof applied.injected === 'string'
-        && /【角色状态】/.test(applied.injected) && /药水×2/.test(applied.injected)
-        && /【回执规则】/.test(applied.injected) && /\[\[item:物品名:\+1\]\]/.test(applied.injected)
-        && /【最近变化】/.test(applied.injected),
-        JSON.stringify(applied.injected));
-
-    // A receipt from the assistant must apply exactly once. The message is pushed into
-    // the in-memory conversation and popped again: nothing is written to disk.
-    const receipt = await cdp.evaluate(`const Loom = window.Loom;
-        const context = window.SillyTavern.getContext();
-        // Restart the receipt scope first: the persisted "already processed" indexes
-        // belong to earlier chats, and a stale index would swallow a fresh receipt.
-        context.eventSource.emit(context.eventTypes.CHAT_CHANGED);
-        await new Promise(resolve => setTimeout(resolve, 500));
-        const chat = context.chat ?? [];
-        chat.push({ name: 'AI', is_user: false, is_system: false, mes: '你捡到了东西 [[item:火把:+1]] [[gold:+5]] [[exp:+150]]' });
-        await Loom.emit('host:message:received', { source: 'sillytavern', event: 'MESSAGE_RECEIVED' });
-        await new Promise(resolve => setTimeout(resolve, 400));
-        const afterFirst = await Loom.executeCapability('character-panel', 'panel.get', null, { caller: 'verify-probe' });
-        await Loom.emit('host:message:received', { source: 'sillytavern', event: 'MESSAGE_RECEIVED' });
-        await new Promise(resolve => setTimeout(resolve, 400));
-        const afterSecond = await Loom.executeCapability('character-panel', 'panel.get', null, { caller: 'verify-probe' });
-        chat.pop();
-        return { first: afterFirst.data, second: afterSecond.data };`);
-    assertThat('an assistant receipt changes items, gold and experience',
-        receipt.first?.items?.火把 === 1 && receipt.first?.gold === 15
-        && receipt.first?.level === 2 && receipt.first?.exp === 50,
-        JSON.stringify(receipt.first));
-    assertThat('the same receipt is never applied twice',
-        receipt.second?.items?.火把 === 1 && receipt.second?.gold === 15 && receipt.second?.level === 2,
-        JSON.stringify(receipt.second));
-
-    const finalPrompt = await cdp.evaluate(`const context = window.SillyTavern.getContext();
-        return context.extensionPrompts?.['loom:character-panel:status']?.value ?? null;`);
-    assertThat('the injected prompt reflects the post-receipt state',
-        /Lv\.2/.test(finalPrompt ?? '') && /金币 15/.test(finalPrompt ?? '') && /火把×1/.test(finalPrompt ?? ''),
-        JSON.stringify(finalPrompt));
-
-    // The append path is deliberately not exercised here: it writes a message into a
-    // chat, and the harness may not create a chat it can safely delete afterwards (the
-    // safety screen blocks selection after a character is removed). `panel.show`'s
-    // decision logic is unit-tested in state.test.js; the send path is verified by hand.
-    const surface = await cdp.evaluate(`const Loom = window.Loom;
-        return {
-            capabilities: Loom.listCapabilities('character-panel').map(entry => entry.id),
-            blockKinds: window.LoomUI.listBlocks('character-panel').map(entry => entry.id),
-        };`);
-    assertThat('the extension exposes the full surface',
-        surface.capabilities?.includes('panel.show') && surface.capabilities?.includes('panel.apply')
-        && surface.blockKinds?.[0] === 'character.panel', JSON.stringify(surface));
-
-    const cleaned = await cdp.evaluate(`await window.Loom.executeCapability('character-panel', 'panel.reset', null, { caller: 'verify-probe' });
-        document.getElementById('loom_panel_probe')?.remove();
-        return true;`);
-    assertThat('the panel probe cleans up after itself', cleaned === true);
-}
 
 async function probeWorldRename(cdp) {
     await cdp.evaluate(`const Loom = window.Loom;
@@ -2768,7 +2532,7 @@ async function probeReloadRestore(cdp) {
 }
 
 const fixtureCharacters = () => [CONTEXT_CHAR, SCRATCH_CHAR, SCRATCH_CHAT_CHAR, CARD_SCRATCH, RENAME_CARD_AVATAR];
-const fixtureWorlds = () => [TARGET_BOOK, SCRATCH_BOOK, SCRATCH_COPY, RENAME_SRC, RENAME_DST, WBM_BOOK, WBM_GROUP_BOOK, WBM_OUTSIDE_BOOK, RENAME_CARD_SRC, RENAME_CARD_DST];
+const fixtureWorlds = () => [TARGET_BOOK, SCRATCH_BOOK, SCRATCH_COPY, RENAME_SRC, RENAME_DST, RENAME_CARD_SRC, RENAME_CARD_DST];
 
 async function selectScratchContext(cdp) {
     const selected = await cdp.evaluate(
@@ -2816,7 +2580,7 @@ async function prepareRun(cdp) {
     }
     runPrepared = true;
     await cdp.waitFor("return window.LoomUI?.isReady?.() === true;", SETTLE_TIMEOUT_MS, 'installer before fixtures');
-    await cdp.evaluate("for (const id of ['hello-loom', 'world-book-manager', 'character-panel']) {"
+    await cdp.evaluate("for (const id of ['hello-loom']) {"
         + "if ((window.Loom.getState('loom-ui', 'disabledExtensions') ?? []).includes(id)) await window.LoomUI.setExtensionEnabled(id, true); }");
     const created = await cdp.evaluate(
         'const context = window.SillyTavern.getContext();'
@@ -2937,20 +2701,11 @@ async function main() {
         await cdp.send('Runtime.enable');
         await cdp.send('Page.enable');
         await cdp.send('Network.enable');
-        if (process.env.LOOM_BROWSER_PROBE === 'world-book-manager') {
-            // Keep a third-party first-run welcome overlay from intercepting the
-            // manager's coordinate-based interaction checks in the temporary profile.
-            await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: "if (location.hostname === '127.0.0.1') localStorage.setItem('rpg_companion_welcome_seen', '3.0.1');" });
-        }
-
         await cdp.send('Page.navigate', { url: ST_URL });
         await cdp.waitFor("return Boolean(window.Loom && window.Loom.getRuntimeInfo);", READY_TIMEOUT_MS, 'Loom runtime boot');
         await waitForHostReady(cdp);
         await prepareRun(cdp);
 
-        if (process.env.LOOM_BROWSER_PROBE === 'world-book-manager') {
-            await runProbe('world-book manager', probeWorldBookManager, cdp);
-        } else {
         await probeRuntime(cdp);
         await runProbe('entries', probeEntries, cdp);
         await runProbe('panel', probePanel, cdp);
@@ -2983,19 +2738,14 @@ async function main() {
         await runProbe('extension install', probeExtensionInstall, cdp);
         await runProbe('capability ecosystem', page => probeCapabilityEcosystem(page, assertThat, RUN_ID), cdp);
         await runProbe('local importer', page => probeLocalImporter(page, assertThat, RUN_ID), cdp);
-        await runProbe('world-book manager', probeWorldBookManager, cdp);
         await runProbe('character write', probeCharacterWrite, cdp);
         await runProbe('card lifecycle', probeCardLifecycle, cdp);
         await runProbe('chat mutation', probeChatMutation, cdp);
-        // Reconfirm the surviving run-owned conversation before panel writes.
-        await selectScratchContext(cdp);
-        await runProbe('character panel', probeCharacterPanel, cdp);
         await runProbe('reload restore', probeReloadRestore, cdp);
         await runProbe('extension management', probeExtensionManagement, cdp);
         await runProbe('scripts', probeScripts, cdp);
         await runProbe('permission manager', page => probePermissionManager(page, assertThat, RUN_ID), cdp);
         await runProbe('mobile layout', probeMobileLayout, cdp);
-        }
 
         const loomErrors = consoleErrors.filter(message => /loom/i.test(message));
         assertThat('no Loom-related console errors', loomErrors.length === 0, loomErrors.join(' | '));

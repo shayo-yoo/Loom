@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { INDEX_VERSION, buildIndex, contentHashOf, packageContent, readPackage, renderIndex } from '../scripts/extensions-index.mjs';
 
@@ -139,4 +140,13 @@ test('the rendered index is deterministic', () => {
     assert.equal(rendered, renderIndex(index));
     assert.ok(rendered.endsWith('\n'));
     assert.deepEqual(JSON.parse(rendered), index);
+});
+
+test('independent business extensions are not bundled in the Loom index', () => {
+    const extensionsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'extensions');
+    const { index, problems } = buildIndex(extensionsRoot);
+    assert.deepEqual(problems, []);
+    const ids = new Set(index.extensions.map(entry => entry.id));
+    assert.equal(ids.has('world-book-manager'), false);
+    assert.equal(ids.has('character-panel'), false);
 });

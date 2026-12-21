@@ -326,16 +326,16 @@ const { id, status } = globalThis.LoomUI.registerExternal({
 
 ## 11. 完整例子
 
-`extensions/hello-loom/` 是最小可用包；`extensions/world-book-manager/` 演示了公共能力调用、扩展自注册写能力、完整原生条目编辑、搜索/排序、全局书目选择和分组状态。世界书管理器 0.4.1 使用 `worlds.selection.get/set` 控制整书全局选择，并在自身 provider 注册 40 字段 `worlds.entry.update`；Host 通用 provider 仍保留八字段合同。分组由 `groups.js` 管理，并保存在 owned state；[操作指南](world-book-manager.md)说明权限、字段和持久化边界。
+`extensions/hello-loom/` 是最小可用包。完整业务示例由独立仓库维护：[世界书管理器](https://github.com/shayo-yoo/world-book-manager)展示宿主能力、原生字段编辑与场景分组；[角色面板](https://github.com/shayo-yoo/character-panel)展示消息块、扩展状态、上下文注入与回执处理。两者都通过 Loom 扩展管理器安装和更新。
 
-世界书管理器的两个容易踩的点，也写在代码注释里：
+世界书管理器的两个容易踩的点，示例注释和独立仓库说明都有记录：
 
 - **读完整内容要用 `worlds.export`**：`worlds.entries` 为展示会把内容截断到 2000 字，拿截断内容回写会毁数据。
 - worlds.entry.create 返回整数 uid；update/remove 输入需要 String(uid)，直接传数字会得到 INVALID_INPUT。
 
 ## 12. 消息内面板与回执：完整示例
 
-`extensions/character-panel/` 是一个可运行的样板，把"界面 + 数据 + 上下文"串成一条闭环，四步对应四个能力：
+独立的[角色面板仓库](https://github.com/shayo-yoo/character-panel)是一个可运行的样板，把"界面 + 数据 + 上下文"串成一条闭环，四步对应四个能力：
 
 | 步骤 | 做法 |
 |---|---|
