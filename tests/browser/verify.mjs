@@ -1646,7 +1646,7 @@ async function probeWorldBookManager(cdp) {
     assertThat('the manager opens the selected world book', Boolean(loaded));
 
     const searched = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        const search = panel.querySelector('input[placeholder*="全文"]');
+        const search = panel.querySelector('input[aria-label="搜索条目"]');
         search.value = 'fulltext content 1';
         search.dispatchEvent(new Event('input', { bubbles: true }));
         const uids = [...panel.querySelectorAll('.loom-wbm-entry[data-uid]')].map(button => button.dataset.uid);
@@ -1656,7 +1656,7 @@ async function probeWorldBookManager(cdp) {
         JSON.stringify(searched));
 
     const edited = await cdp.evaluate(`const panel = document.getElementById('loom_wbm_panel');
-        const search = panel.querySelector('input[placeholder*="全文"]');
+        const search = panel.querySelector('input[aria-label="搜索条目"]');
         search.value = '';
         search.dispatchEvent(new Event('input', { bubbles: true }));
         const row = panel.querySelector('.loom-wbm-entry[data-uid]');
@@ -2937,6 +2937,11 @@ async function main() {
         await cdp.send('Runtime.enable');
         await cdp.send('Page.enable');
         await cdp.send('Network.enable');
+        if (process.env.LOOM_BROWSER_PROBE === 'world-book-manager') {
+            // Keep a third-party first-run welcome overlay from intercepting the
+            // manager's coordinate-based interaction checks in the temporary profile.
+            await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: "if (location.hostname === '127.0.0.1') localStorage.setItem('rpg_companion_welcome_seen', '3.0.1');" });
+        }
 
         await cdp.send('Page.navigate', { url: ST_URL });
         await cdp.waitFor("return Boolean(window.Loom && window.Loom.getRuntimeInfo);", READY_TIMEOUT_MS, 'Loom runtime boot');

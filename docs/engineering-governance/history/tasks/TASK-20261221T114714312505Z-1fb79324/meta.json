@@ -1,0 +1,20 @@
+{
+  "id": "TASK-20261221T114714312505Z-1fb79324",
+  "title": "世界书状态分组、排序与正文批量编辑",
+  "goal": "增加书和条目启停折叠、可自定义排序、正文搜索替换正则，并修复条目启停保存与返回书目勾选问题",
+  "tags": [
+    "world-book-manager"
+  ],
+  "paths": [
+    "extensions/world-book-manager"
+  ],
+  "status": "done",
+  "created": "2026-12-21T11:47:14.314125+00:00",
+  "updated": "2026-12-21T12:11:36.918015+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "6c326da4beed85cda46396a7de88009c52706fc64059a671dd899c2e5df8c0d3",
+  "summary_sha256": null
+}

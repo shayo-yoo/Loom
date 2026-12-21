@@ -185,7 +185,7 @@ export default { activate({ id }) {
 }
 
 /**
- * Real Chrome acceptance of the bundled ordinary importer. ZIP uses its native
+ * Real Chrome acceptance of the built-in installation manager. ZIP uses its native
  * input through CDP, as does root-file multi-selection at a 390px viewport.
  * Directory selection first tries Chrome's directory support; a clearly reported
  * FileList fallback still traverses the real panel handler. Missing directory
@@ -233,7 +233,7 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
 
     async function ready() {
         await cdp.waitFor(`return window.LoomUI?.isReady?.() === true
-            && window.Loom?.getExtensionState('local-importer')?.state === 'active';`, TIMEOUT, 'bundled local importer active');
+            && !window.Loom?.getExtensionState('local-importer');`, TIMEOUT, 'built-in installation manager ready');
         await cdp.waitFor(`const popup = [...document.querySelectorAll('[class*="dialogue_popup"]')]
             .find(element => getComputedStyle(element).display !== 'none' && element.getBoundingClientRect().height > 0);
             const loader = document.querySelector('#loader, .loader');
@@ -371,7 +371,7 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
     }
     async function records() {
         return page(async ({ scope, ids }) => {
-            const { openPackageStore } = await import('/scripts/extensions/third-party/Loom/extensions/local-importer/storage.js');
+            const { openPackageStore } = await import('/scripts/extensions/third-party/Loom/Loom%20UI/local-importer/storage.js');
             const store = await openPackageStore({ scope });
             try {
                 const found = (await store.list()).filter(record => ids.includes(record.id));
@@ -447,15 +447,25 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
                     multiple: root.querySelector('[data-local-import="files"]')?.multiple,
                     directory: root.querySelector('[data-local-import="files"]')?.hasAttribute('webkitdirectory') },
                 fileButton: Boolean(root.querySelector('[data-action="choose-files"]')),
-                hint: root.textContent,
+                hint: root.querySelector('[data-action="help"]')?.textContent,
                 importer: window.Loom.getExtensionState('local-importer')?.state };
         }, { ids, probe });
         scope = initial.scope;
-        check('bundled ordinary importer mounts real ZIP and directory inputs', initial.indexed && initial.importer === 'active'
+        await click(PANEL + ' [data-action="help"]');
+        const help = await page(() => {
+            const dialog = document.querySelector('.loom-local-importer dialog');
+            return {open:dialog.open,text:dialog.textContent,focus:dialog.contains(document.activeElement)};
+        });
+        check('help button opens a focused instruction dialog', help.open && help.focus && /manifest.json/.test(help.text),help);
+        await page(() => {document.querySelector('.loom-local-importer dialog').click(); return true;});
+        check('help backdrop closes and restores focus', await page(() => !document.querySelector('.loom-local-importer dialog').open
+            && document.activeElement?.dataset.action === 'help'));
+
+        check('built-in manager mounts inputs without an optional extension', !initial.indexed && !initial.importer
             && initial.zip && initial.folder, { ...initial, deniedPermissions });
         check('root-file chooser is a separate native multiple input with package guidance', initial.files.type === 'file'
             && initial.files.multiple && initial.files.directory === false && initial.fileButton
-            && /manifest\.json/i.test(initial.hint) && /入口/.test(initial.hint) && /ZIP/i.test(initial.hint), initial);
+            && initial.hint === '使用说明', initial);
         if (!check('run-owned package IDs do not collide with existing sources', !initial.collision)) return { checks, directorySelection, missingDirectorySelection, deniedPermissions };
         owned = true;
         const compact = await page(selector => {
@@ -719,7 +729,7 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
 
         const otherScope = JSON.stringify(['verify-other-account-' + suffix, suffix]);
         const isolation = await page(async ({ scope, otherScope, ids }) => {
-            const { openPackageStore } = await import('/scripts/extensions/third-party/Loom/extensions/local-importer/storage.js');
+            const { openPackageStore } = await import('/scripts/extensions/third-party/Loom/Loom%20UI/local-importer/storage.js');
             let other, empty;
             try {
                 other = await openPackageStore({ scope: otherScope });
@@ -759,7 +769,10 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
             globalThis[probe] = { client: window.Loom.createCapabilityClient(B) };
             return !globalThis[probe].client.signal.aborted;
         }, { B, probe });
-        await page(async () => { await window.LoomUI.setExtensionEnabled('local-importer', false); return true; });
+        await page(async () => {
+            const service = await import('/scripts/extensions/third-party/Loom/Loom%20UI/local-importer/index.js');
+            service.stopInstallationManager(); return true;
+        });
         await cdp.waitFor(`return !document.querySelector(${JSON.stringify(PANEL)})
             && ${JSON.stringify(ids)}.every(id => !window.Loom.getExtensionState(id))
             && !(await navigator.locks.query()).held.some(lock => lock.name === ${JSON.stringify('loom-local-importer:' + scope)});`,
@@ -767,17 +780,20 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         const retained = await records();
         const stoppedClient = await page(async ({ probe, B }) => ({ aborted: globalThis[probe].client.signal.aborted,
             call: await globalThis[probe].client.call(B, 'double', { value: 3 }, { contractVersion: 1 }) }), { probe, B });
-        check('importer disable releases the account lock and runtime while retaining packages', beforeDisable && retained.length === 3
+        check('UI service shutdown releases the account lock and runtimes while retaining packages', beforeDisable && retained.length === 3
             && retained.every(record => record.enabled) && stoppedClient.aborted
             && stoppedClient.call.error?.code === 'CALLER_UNAVAILABLE',
         { retained, stoppedClient });
-        await page(async () => { await window.LoomUI.setExtensionEnabled('local-importer', true); return true; });
+        await page(async () => {
+            const service = await import('/scripts/extensions/third-party/Loom/Loom%20UI/local-importer/index.js');
+            service.startInstallationManager(); return true;
+        });
         await ready();
         await cdp.waitFor(`return ${JSON.stringify(ids)}.every(id => window.Loom.getExtensionState(id)?.state === 'active');`,
             TIMEOUT, 'importer re-enable restores all three runtimes');
         const resumed = await call();
         const resumedState = await keep();
-        check('importer re-enable reacquires its session and restores packages, state and grants', resumed.success
+        check('UI service restart restores packages, state and grants', resumed.success
             && resumed.data.value === 17 && resumedState.state?.value === 'saved by user' && resumedState.grant,
         { resumed, resumedState });
     } catch (error) {
@@ -788,9 +804,8 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
             try {
                 await cdp.waitFor('return Boolean(window.Loom && window.LoomUI?.isReady?.());', TIMEOUT, 'runtime available for local package cleanup');
                 await page(async () => {
-                    if ((window.Loom.getState('loom-ui', 'disabledExtensions') ?? []).includes('local-importer')) {
-                        await window.LoomUI.setExtensionEnabled('local-importer', true);
-                    }
+                    const service = await import('/scripts/extensions/third-party/Loom/Loom%20UI/local-importer/index.js');
+                    service.startInstallationManager();
                     return true;
                 });
                 await ready();

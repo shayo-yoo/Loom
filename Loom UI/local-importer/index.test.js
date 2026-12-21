@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32 } from 'node:zlib';
 import * as core from '../../Loom%20Core/index.js';
-import { installDomFixture, createEvent } from '../../Loom UI/dom-fixture.js';
+import { installDomFixture, createEvent } from '../dom-fixture.js';
 import { normalizePackage } from './archive.js';
 import { fingerprintPackage } from './modules.js';
 import importer from './index.js';

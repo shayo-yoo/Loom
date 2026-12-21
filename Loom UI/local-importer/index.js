@@ -42,7 +42,7 @@ async function runSession(session) {
             if (view) break;
             await delay(session, 100);
         }
-        if (!view) throw new Error('Loom 面板尚未就绪，请重新启用本地扩展导入。');
+        if (!view) throw new Error('Loom 面板尚未就绪，请刷新 Loom。');
         const { scope, single } = await accountScope(session);
         assertLive(session);
         if (!navigator.locks?.request) throw new Error('此浏览器不支持账户包管理锁，请更新浏览器后重试。');
@@ -50,7 +50,7 @@ async function runSession(session) {
         // It is cooperative coordination, not a sandbox for same-page code.
         await navigator.locks.request(`loom-local-importer:${scope}`, { mode: 'exclusive', ifAvailable: true }, async lock => {
             assertLive(session);
-            if (!lock) throw new Error('此账户已有另一个页面在管理本地包。请关闭另一页后重新启用本地扩展导入。');
+            if (!lock) throw new Error('此账户已有另一个页面在管理本地包。请关闭另一页后刷新 Loom。');
             const store = await openPackageStore({ scope });
             if (session.signal.aborted) { store.close(); throw stopped(); }
             const manager = createPackageManager({ core, store, rescan: () => globalThis.LoomUI.rescanExtensions(), onChange: () => session.render?.() });
@@ -85,7 +85,7 @@ function stop(session) {
     globalThis.LoomUI?.unmountFromSlot(session.id, 'panel');
     if (current === session) current = null;
 }
-export default {
+const importer = {
     activate({ id }) {
         if (current) stop(current);
         const ui = globalThis.LoomUI;
@@ -118,3 +118,8 @@ export default {
     },
     deactivate() { stop(current); },
 };
+
+// Loom UI owns startup and cleanup; the session lifecycle remains independently verifiable.
+export function startInstallationManager() { if (!current) importer.activate({id:'loom-ui'}); }
+export function stopInstallationManager() { importer.deactivate(); }
+export default importer;

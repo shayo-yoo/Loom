@@ -1,0 +1,20 @@
+{
+  "id": "TASK-20261219T163647756818Z-e9bace7e",
+  "title": "世界书分组折叠空白修复",
+  "goal": "PC和手机分组与书目共用滚动流；折叠不留空白，展开推下列表",
+  "tags": [
+    "world-book-manager"
+  ],
+  "paths": [
+    "extensions/world-book-manager"
+  ],
+  "status": "done",
+  "created": "2026-12-19T16:36:47.758930+00:00",
+  "updated": "2026-12-19T16:40:43.454947+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "cd667523388c6b01290f296b1e6f90b37dba462678f0c036d4061540918f2632",
+  "summary_sha256": null
+}

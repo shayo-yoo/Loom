@@ -1,3 +1,5 @@
+import { startInstallationManager, stopInstallationManager } from './local-importer/index.js';
+import { createHelpDialog } from './help-dialog.js';
 /**
  * Loom UI entry point.
  *
@@ -146,7 +148,7 @@ let installerReady = false;
 
 function readInstalledEntries() {
     const stored = runtime?.getState?.(EXTENSION_ID, INSTALL_STATE_KEY);
-    return Array.isArray(stored) ? stored.filter(entry => entry && typeof entry.entry === 'string') : [];
+    return Array.isArray(stored) ? stored.filter(entry => entry && entry.id !== 'local-importer' && typeof entry.entry === 'string' && !/extensions\/local-importer\/index\.js(?:[?#]|$)/.test(entry.entry)) : [];
 }
 
 function persistInstalledEntries(list) {
@@ -345,6 +347,7 @@ async function bootExtensions() {
     }
     startImported(loaded);
     installerReady = true;
+    startInstallationManager();
     renderInstaller();
     renderScripts();
     renderExtensionStates();
@@ -1622,6 +1625,7 @@ function renderPanel() {
 function closePanel() {
     const panel = document.getElementById(PANEL_ID);
     if (!panel) return;
+    panel.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
     panel.classList.remove('open');
     panel.setAttribute('aria-hidden', 'true');
     renderConsent();
@@ -1758,6 +1762,19 @@ function installPanel() {
     mountScriptSection();
     mountExternalSection();
     mountExternalConsent();
+    const help = createHelpDialog({title:'Loom 使用说明'});
+    panel.querySelector('.loom_panel_body').append(help.element);
+    for (const section of panel.querySelectorAll('.loom_section')) {
+        const hints = [...section.querySelectorAll('p.loom_hint')].filter(node => !node.id);
+        if (!hints.length) continue;
+        const texts = hints.map(node => node.textContent);
+        for (const hint of hints) hint.remove();
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'menu_button loom_help_button'; button.textContent = '使用说明';
+        button.addEventListener('click', () => help.open(texts,button));
+        (section.querySelector('.loom_section_body') || section).append(button);
+    }
+    runtime.addCleanup(EXTENSION_ID, () => { stopInstallationManager(); help.destroy(); });
     applySectionState();
     document.getElementById('loom_close').addEventListener('click', closePanel);
     document.getElementById('loom_refresh').addEventListener('click', renderPanel);
@@ -1773,7 +1790,7 @@ function installPanel() {
         if (event.target === panel) closePanel();
     });
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape') closePanel();
+        if (event.key === 'Escape' && !document.querySelector('dialog[open]')) closePanel();
     });
 }
 

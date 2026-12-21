@@ -1,0 +1,24 @@
+{
+  "id": "TASK-20261219T133511599101Z-5c6d605e",
+  "title": "世界书管理器批量操作与移动端紧凑化",
+  "goal": "为世界书管理器加入多选、批量启停/删除/导出以及多文件导入，突出条目启用复选框，并将场景分组在移动端折叠；复用现有 Host 能力和权限，兼容现有书目与分组操作；通过 Node 与隔离酒馆浏览器验收。",
+  "tags": [
+    "world-book-manager",
+    "bulk-import",
+    "mobile-ui"
+  ],
+  "paths": [
+    "extensions/world-book-manager",
+    "docs/guides/world-book-manager.md",
+    "tests/browser/world-book-manager.mjs"
+  ],
+  "status": "done",
+  "created": "2026-12-19T13:35:11.600788+00:00",
+  "updated": "2026-12-19T14:43:08.154357+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "b15a13234043129c5132cab9504d961ca865b09a8b01ed0f488482d920226b6c",
+  "summary_sha256": null
+}

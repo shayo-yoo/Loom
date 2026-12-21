@@ -1,4 +1,14 @@
+## 2026-12-17 / 0.50.0 安装管理内置
+
+[ADR-20261217-011](decisions/ADR-20261217-011.md) 替代早期 local-importer 普通扩展的模块归属决定。代码迁入 Loom UI/local-importer，loom-ui 在 bundled/URL/脚本加载完成后启动，组件、槽和会话由 UI owner 清理；不再从扩展索引加载，不受旧 local-importer 停用偏好影响。原账户分库/锁/状态、预览和更新回退语义不变，Core/Host 不增加安装业务。
+
+说明由内部 help-dialog.js 管理，native dialog 关闭/遮罩/空白/Escape、焦点恢复和销毁清理；静态说明按需查看，动态错误/权限/确认留在操作区。紧凑样式限定管理 UI，作者组件维持原契约。下方旧版本段落为历史背景，模块归属以本节为准。
+
 # Architecture
+
+## 0.6.0 世界书管理器批量书目操作
+
+world-book-manager 0.6.0 在书目行加入独立的多选状态，和全局启用开关、场景档案成员状态分开。批量启停先合并选择集合，再复用已有 worlds.selection.set 一次提交；批量删除逐本调用已有 worlds.remove 并逐本回显失败；导出复用 worlds.export，单本输出原生书目 JSON，多本输出可由本扩展识别的版本化 bundle；多文件导入复用 worlds.import，拒绝覆盖同名书。所有写操作继续用 host.worldinfo.manage，导出保持只读。移动端场景分组折叠、checkbox accent color 与选择操作都属于该扩展。没有 Core/Host 公共契约、权限范围或持久化 schema 变化；worldBookGroups 不变。交互验收记录于 [CHG-071](history/recent/CHG-20261219-071.md)。
 
 ## 0.5.0 世界书条目快捷启停与上下文档案
 

@@ -1,0 +1,20 @@
+{
+  "id": "TASK-20261221T122329012967Z-18023975",
+  "title": "修复世界书条目读取与酒馆加载循环",
+  "goal": "恢复原生世界书条目读取和导出；消除折叠列表初始化的重复渲染；真实浏览器验证启动、读写、重开；保留用户数据和无关改动",
+  "tags": [
+    "world-book-manager"
+  ],
+  "paths": [
+    "extensions/world-book-manager"
+  ],
+  "status": "done",
+  "created": "2026-12-21T12:23:29.014672+00:00",
+  "updated": "2026-12-21T12:46:15.858010+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "32262e327c929534073094bf3cedc2a1c710d9fbdd92f99aff1de1ab042bdda4",
+  "summary_sha256": null
+}

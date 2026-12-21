@@ -1,4 +1,24 @@
+## [CHG-20261221-073](history/recent/CHG-20261221-073.md) — FEATURE / FIX / EXTENSION / UI / TEST / DOCS
+
+世界书管理器0.7.0：启停状态折叠分组、可调多条件排序、正文搜索与正则替换，并修复两个启停交互问题。
+
 # Change Log
+
+## [CHG-20261221-074](history/recent/CHG-20261221-074.md) — FIX / EXTENSION / UI / TEST / DOCS
+
+世界书管理器 0.7.1：修复宿主导出包装层导致的条目无法读取和导出内容为空；修复条目折叠栏初始化触发的重复渲染循环，避免酒馆页面卡在加载状态。
+
+## [CHG-20261220-072](history/recent/CHG-20261220-072.md) — FIX / UI / TEST / DOCS
+
+世界书管理器 0.6.1：电脑、手机共用分组与书目滚动区域，折叠不再预留空白，展开向下推动列表。
+
+## [CHG-20261219-071](history/recent/CHG-20261219-071.md) — FEATURE / EXTENSION / UI / TEST / DOCS
+
+世界书管理器 0.6.0：书目多选与批量启停/删除/导出、多个 JSON 世界书导入；移动端场景分组折叠，启用复选框改为绿色。
+
+## [CHG-20261217-070](history/recent/CHG-20261217-070.md) — FEATURE / ARCH / UI / TEST / DOCS
+
+Loom 0.50.0：安装管理并入 Loom UI 本体；长说明按需浮窗显示，管理按钮与留白紧凑化。
 
 ## [CHG-20261217-069](history/recent/CHG-20261217-069.md) — FEATURE / EXTENSION / TEST / DOCS
 

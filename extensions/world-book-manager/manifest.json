@@ -1,9 +1,9 @@
 {
     "id": "world-book-manager",
     "name": "世界书管理器",
-    "version": "0.5.0",
+    "version": "0.7.1",
     "author": "loom",
-    "description": "编辑原生世界书条目，快速启停，并按角色卡、对话和 Tag 切换场景档案。",
+    "description": "管理原生世界书与条目，支持批量操作、导入导出和场景档案。",
     "entry": "index.js",
     "dependencies": [],
     "permissions": ["host.worldinfo.write", "host.worldinfo.manage"]

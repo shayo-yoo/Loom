@@ -1,0 +1,7 @@
+VERIFY-20261221-074 browser final observed run
+
+Environment: SillyTavern 1.19.1, Chrome, isolated data root, port 5822.
+Result: 99/99 checks passed.
+Covered: manager activation, world-book list, real entry loading, entry body search, advanced field save, export/import, full reload, group layout, mobile layout, cleanup.
+Known unrelated console messages from third-party extensions were reported by the harness but no Loom-related console errors were recorded.
+A later retry after repeatedly restarting the same isolated server lost the inspected target before the probe; it is retained as a failed environment retry and is not used as the final product result.

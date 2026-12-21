@@ -1,4 +1,6 @@
-/** The importer owns this native component; no file-picker logic lives in Loom UI. */
+import { createHelpDialog } from '../help-dialog.js';
+
+/** Loom UI's installation panel; the package manager retains byte ownership. */
 export function createImporterPanel(session) {
     const root = document.createElement('details');
     root.className = 'loom-local-importer';
@@ -8,8 +10,9 @@ export function createImporterPanel(session) {
     style.textContent = `.loom-local-importer{margin:6px 0;padding:8px;border:1px solid var(--SmartThemeBorderColor,#555);border-radius:8px;overflow-wrap:anywhere}.loom-local-importer summary{font-weight:bold;cursor:pointer}.loom-local-importer .li-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}.loom-local-importer button{min-height:32px;padding:4px 9px;cursor:pointer}.loom-local-importer button:disabled{opacity:.55;cursor:default}.loom-local-importer input:not([type=file]){min-height:32px;padding:4px 8px}.loom-local-importer .li-hint{font-size:.8em;opacity:.8;white-space:pre-wrap;margin:5px 0}.loom-local-importer .li-status{white-space:pre-wrap;margin:5px 0}.loom-local-importer .li-error{color:var(--warning-color,#f99)}.loom-local-importer .li-preview,.loom-local-importer .li-package{border-top:1px solid var(--SmartThemeBorderColor,#555);padding-top:6px;margin-top:6px}.loom-local-importer .li-preview:empty{display:none}.loom-local-importer .li-files{max-height:100px;overflow:auto;white-space:pre-wrap;font-size:.8em}.loom-local-importer h4{margin:3px 0}.loom-local-importer .li-package-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.loom-local-importer .li-name{font-weight:bold;min-width:0}.loom-local-importer .li-state{font-size:.8em;white-space:nowrap}.loom-local-importer .li-meta{margin-top:4px}.loom-local-importer .li-meta>summary,.loom-local-importer .li-more>summary{font-size:.85em;opacity:.85}.loom-local-importer .li-more{margin-top:5px}.loom-local-importer .li-repo{flex:1 1 12em;min-width:0}`;
     style.textContent += '.loom-local-importer [hidden]{display:none!important}@media (max-width:600px),(pointer:coarse){.loom-local-importer button{min-height:44px}.loom-local-importer input:not([type=file]){min-height:44px}.loom-local-importer summary{box-sizing:border-box;min-height:44px;padding:10px 0}.loom-local-importer .li-row{gap:7px}}';
     root.append(style);
-    const hint = document.createElement('p'); hint.className = 'li-hint';
-    hint.textContent = '确认安装后才执行代码；请只安装信任的扩展。包保存在当前浏览器。'; root.append(hint);
+    const help = createHelpDialog({ title: '扩展安装说明' });
+    const helpText = ['确认安装后才执行代码；请只安装信任的扩展。包保存在当前浏览器。'];
+    root.append(help.element);
     const pickers = document.createElement('div'); pickers.className = 'li-row'; root.append(pickers);
     const zip = document.createElement('input'); zip.type = 'file'; zip.accept = '.zip,application/zip,application/x-zip-compressed'; zip.hidden = true; zip.dataset.localImport = 'zip';
     const folder = document.createElement('input'); folder.type = 'file';
@@ -34,6 +37,7 @@ export function createImporterPanel(session) {
         element.addEventListener('click', () => { if (isLive() && !element.disabled) handler(); }); parent.append(element); return element;
     }
     chooserButtons.push(button(pickers, '选择 ZIP（推荐）', 'choose-zip', () => { zip.value = ''; zip.click(); }));
+    const helpButton = button(pickers, '使用说明', 'help', () => help.open(helpText, helpButton));
     const more = document.createElement('details'); more.className = 'li-more'; more.dataset.importMore = '';
     const moreSummary = document.createElement('summary'); moreSummary.textContent = '文件夹、GitHub 与旧包恢复'; more.append(moreSummary); root.append(more);
     const otherPickers = document.createElement('div'); otherPickers.className = 'li-row'; more.append(otherPickers);
@@ -46,9 +50,13 @@ export function createImporterPanel(session) {
     const folderHint = document.createElement('p'); folderHint.className = 'li-hint';
     folderHint.textContent = '手机文件管理器不一定支持目录或多选。目录未返回相对路径时会拒绝导入，不能自动压平目录；请改用 ZIP。根目录多选需同时选清单、入口和所需文件，含子目录请用 ZIP。支持 store/deflate ZIP，最多 512 项、单文件 5 MiB、合计 20 MiB。'
         + (supportsDirectory ? '' : '\n当前浏览器未提供文件夹选择，请使用完整 ZIP（不用解压）。')
-        + (supportsMultiple ? '' : '\n当前浏览器未提供多文件选择，请使用 ZIP。'); more.append(folderHint);
-    text(more, '选择完整 ZIP 无需解压。包需包含 manifest.json、JavaScript 入口及全部依赖；仅选入口不会读取旁边文件。包仅存当前浏览器与账户，不写服务器目录；清除站点数据会删除包，请保留原始包。', 'li-hint');
-    text(more, 'GitHub 检查只对比默认分支的提交，不会自动安装。请在确认前核对仓库和提交。', 'li-hint');
+        + (supportsMultiple ? '' : '\n当前浏览器未提供多文件选择，请使用 ZIP。');
+    helpText.push(folderHint.textContent,
+        '选择完整 ZIP 无需解压。包需包含 manifest.json、JavaScript 入口及全部依赖；仅选入口不会读取旁边文件。包仅存当前浏览器与账户，不写服务器目录；清除站点数据会删除包，请保留原始包。',
+        'GitHub 检查只对比默认分支的提交，不会自动安装。请在确认前核对仓库和提交。',
+        '单用户查找旧包仅适用于个人浏览器。旧库可能来自以前同名账户，仅恢复自己确认拥有且信任的包。');
+    if (!supportsDirectory) text(more, '当前浏览器未提供文件夹选择，请使用完整 ZIP（不用解压）。', 'li-hint');
+    if (!supportsMultiple) text(more, '当前浏览器未提供多文件选择，请使用 ZIP。', 'li-hint');
     const legacyBox = document.createElement('div'); legacyBox.dataset.localImport = 'legacy'; more.append(legacyBox);
     const checks = new Map();
     const source = document.createElement('div'); source.className = 'li-row'; more.append(source);
@@ -213,7 +221,6 @@ export function createImporterPanel(session) {
         legacyBox.replaceChildren();
         const packages = session.manager?.list() ?? [];
         if (available && session.findLegacy) {
-            text(legacyBox, '单用户模式：重启后找不到旧扩展？仅在个人浏览器中查找。旧库可能属于以前的同名账户，只恢复你确认拥有且信任的包。', 'li-hint');
             button(legacyBox, '查找旧安装包', 'find-legacy', () => work(async () => {
                 preview = null; legacy = [];
                 const { items, failed } = await session.findLegacy();
@@ -283,6 +290,7 @@ export function createImporterPanel(session) {
         if (disposed) return;
         preview = null;
         for (const item of root.querySelectorAll('button')) item.disabled = true;
+        help.destroy();
         disposed = true; session.render = () => {}; session.setMessage = () => {};
     };
     render();

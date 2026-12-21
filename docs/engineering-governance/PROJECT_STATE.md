@@ -1,4 +1,12 @@
+2026-12-21 · 完成 [TASK-20261221T122329012967Z-18023975](history/tasks/TASK-20261221T122329012967Z-18023975/journal.md) / [CHG-20261221-074](history/recent/CHG-20261221-074.md)，world-book-manager 0.7.1。修复条目读取包装层和折叠栏重绘循环；Node全量778/778、真实ST/Chrome回归99/99。未提交推送。
+
 # Project State
+
+2026-12-20 · 已完成：[世界书分组折叠空白修复](history/recent/CHG-20261220-072.md)，0.6.1。PC/手机共用滚动流；模块测试 77/77，Chrome 四种窗口布局验收通过（模拟能力客户端，未重跑完整宿主集成）。未提交推送。
+
+2026-12-19 · 已完成：[TASK-20261219T133511599101Z-5c6d605e](history/tasks/TASK-20261219T133511599101Z-5c6d605e/journal.md) / 世界书管理器 0.6.0：书目多选和批量操作、外部 JSON 批量导入、单本原生/多本 Loom 包导出、手机端分组折叠和绿色启用状态。Node 775/775；focused ST 1.19.1/Chrome 93/93。Android 真机及非 Chromium 未测。见 [CHG-20261219-071](history/recent/CHG-20261219-071.md) 与[浏览器证据](reviews/evidence/VERIFY-20261219-071-browser.md)。
+
+2026-12-17 · 已完成：[本体安装管理与说明浮窗](history/tasks/TASK-20261217T145221825432Z-afa66a3e/journal.md)，[CHG-20261217-070](history/recent/CHG-20261217-070.md)。0.50.0，Node773/773、隔离 ST1.19.1/Chrome61/61。安装管理由 loom-ui 拥有，旧包库不迁移，旧导入器停用偏好忽略；说明按钮/遮罩关闭和紧凑布局已验收。尚未提交推送，Android 真机未测。
 
 2026-12-17 · [CHG-20261217-069](history/recent/CHG-20261217-069.md) / 世界书管理器 0.5.0：条目行内快速启停、角色卡/对话场景档案、角色卡 Tag 预览应用。Node 773/773；隔离 ST focused browser 87/87；功能提交 `8203e81` 已推送 Loom `origin/main`。
 

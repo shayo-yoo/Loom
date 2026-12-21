@@ -1,0 +1,24 @@
+{
+  "id": "TASK-20261217T145221825432Z-afa66a3e",
+  "title": "本地扩展安装管理并入本体与紧凑说明浮窗",
+  "goal": "将 local-importer 转为 Loom UI 自有安装模块；已有包不迁移不丢失；说明按需弹窗、空白关闭、紧凑桌面和可触摸窄屏；Node 与浏览器验证",
+  "tags": [
+    "local-importer",
+    "ui",
+    "installation"
+  ],
+  "paths": [
+    "Loom UI",
+    "extensions/local-importer",
+    "tests/browser/local-importer.mjs"
+  ],
+  "status": "done",
+  "created": "2026-12-17T14:52:21.827204+00:00",
+  "updated": "2026-12-17T15:12:40.050949+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "e04634bc9b9cf2f32d894b99b18812ce0869d519f1b9fa077a4b89c652ebe08d",
+  "summary_sha256": null
+}

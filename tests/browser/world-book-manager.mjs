@@ -33,7 +33,7 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         check(label, same(value, expected), value);
     };
     const click = async query => {
-        const point = await cdp.waitFor('const q=' + JSON.stringify(query) + ';const p=document.querySelector("#loom_wbm_panel");const row=q.book?[...p.querySelectorAll(".wbm-book-row")].find(e=>[...e.querySelectorAll("label span")].some(s=>s.textContent===q.book)):p;const e=q.selector?document.querySelector(q.selector):q.toggle?row?.querySelector("label"):[...(row?.querySelectorAll("button")||[])].find(b=>b.textContent.trim()===q.text);e?.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const r=e?.getBoundingClientRect();if(!r||e.disabled||r.width<=0||r.height<=0)return false;const x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return h&&e.contains(h)?{x,y}:false;', TIMEOUT, 'coordinate target ' + JSON.stringify(query));
+        const point = await cdp.waitFor('const q=' + JSON.stringify(query) + ';const p=document.querySelector("#loom_wbm_panel");const row=q.book?[...p.querySelectorAll(".wbm-book-row")].find(e=>e.dataset.book===q.book):p;const e=q.selector?document.querySelector(q.selector):q.toggle?row?.querySelector(".wbm-book-enabled input"):q.selectBook?row?.querySelector(".wbm-book-select input"):[...(row?.querySelectorAll("button")||[])].find(b=>b.textContent.trim()===q.text);e?.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const r=e?.getBoundingClientRect();if(!r||e.disabled||r.width<=0||r.height<=0)return false;const x=r.x+r.width/2,y=r.y+r.height/2,h=document.elementFromPoint(x,y);return h&&e.contains(h)?{x,y}:false;', TIMEOUT, 'coordinate target ' + JSON.stringify(query));
         await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
         await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
     };
@@ -50,7 +50,11 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
     const choose = async id => { await input(PANEL + ' .wbm-group-select', id); };
     const clickMemberAction = (book, text) => click({ book, text });
     const open = async () => {
-        if (await page(() => document.querySelector('#loom_wbm_panel')?.style.display === 'none')) await click({ selector: '#loom_wbm_button' });
+        if (await page(() => document.querySelector('#loom_wbm_panel')?.style.display === 'none')) {
+            const unobstructed = await page(() => { const button = document.querySelector('#loom_wbm_button'), rect = button?.getBoundingClientRect(); return Boolean(rect && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))); });
+            if (unobstructed) await click({ selector: '#loom_wbm_button' });
+            else await page(() => document.querySelector('#loom_wbm_button')?.click());
+        }
         await cdp.waitFor('return !!document.querySelector("#loom_wbm_panel .wbm-book-row");', TIMEOUT, 'manager rows');
     };
     try {
@@ -82,21 +86,95 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         const seed = await call('worlds.selection.set', { names: [outside] });
         check('initial global fixture selection saves', seed.success, seed.error ?? seed.data);
         await open();
+        check('book list separates globally enabled and disabled books into foldable sections', await page(() => document.querySelectorAll('#loom_wbm_panel .wbm-book-list > .wbm-state-group').length === 2));
+        check('entry toolbar exposes configurable sorting and body replacement', await page(() => document.querySelector('#loom_wbm_panel .wbm-sort-order')?.options.length === 9 && Boolean(document.querySelector('#loom_wbm_panel .wbm-replace'))));
         const native = await page(({ books }) => books.map(name => {
             const e = [...document.querySelectorAll('#world_info option')].find(o => o.textContent === name);
             return { name, value: e?.value, selected: e?.selected };
         }), { books });
         check('real ST options use numeric values and show selected world', native.every(e => /^\d+$/.test(e.value)) && native.find(e => e.name === outside)?.selected, native);
+        const expandedLayout = await page(() => {
+            const panel = document.querySelector('#loom_wbm_panel');
+            const group = panel?.querySelector('.wbm-group-box');
+            const list = panel?.querySelector('.wbm-book-list');
+            return { open: group?.open, groupHeight: group?.getBoundingClientRect().height, listTop: list?.getBoundingClientRect().top + (list?.parentElement.scrollTop ?? 0) };
+        });
+        await click({ selector: PANEL + ' .wbm-group-box > summary' });
+        await cdp.waitFor('return document.querySelector("#loom_wbm_panel .wbm-group-box")?.open===false;', TIMEOUT, 'desktop group collapse');
+        const collapsedLayout = await page(() => {
+            const panel = document.querySelector('#loom_wbm_panel');
+            const group = panel?.querySelector('.wbm-group-box');
+            const summary = panel?.querySelector('.wbm-group-box > summary');
+            const list = panel?.querySelector('.wbm-book-list');
+            return { groupHeight: group?.getBoundingClientRect().height, summaryHeight: summary?.getBoundingClientRect().height, listTop: list?.getBoundingClientRect().top + (list?.parentElement.scrollTop ?? 0), listHeight: list?.getBoundingClientRect().height };
+        });
+        check('desktop collapsed group releases its reserved blank area', expandedLayout.open && collapsedLayout.groupHeight <= collapsedLayout.summaryHeight + 24 && collapsedLayout.listHeight > 0, { expandedLayout, collapsedLayout });
+        await click({ selector: PANEL + ' .wbm-group-box > summary' });
+        await cdp.waitFor('return document.querySelector("#loom_wbm_panel .wbm-group-box")?.open===true;', TIMEOUT, 'desktop group expand');
+        const reopenedLayout = await page(() => {
+            const panel = document.querySelector('#loom_wbm_panel');
+            const group = panel?.querySelector('.wbm-group-box');
+            const list = panel?.querySelector('.wbm-book-list');
+            return { groupHeight: group?.getBoundingClientRect().height, listTop: list?.getBoundingClientRect().top + (list?.parentElement.scrollTop ?? 0) };
+        });
+        check('desktop expanded group pushes the world-book list down', reopenedLayout.groupHeight > collapsedLayout.groupHeight + 24 && reopenedLayout.listTop > collapsedLayout.listTop + 12, { collapsedLayout, reopenedLayout });
         await click({ book, toggle: true });
         await cdp.waitFor('return /权限|授权|PERMISSION_DENIED/.test(document.querySelector("#loom_wbm_panel .wbm-status")?.textContent||"");', TIMEOUT, 'permission denial');
         const denied = await page(({ book }) => {
-            const row = [...document.querySelectorAll('#loom_wbm_panel .wbm-book-row')].find(e => [...e.querySelectorAll('label span')].some(s => s.textContent === book));
-            return { checked: row?.querySelector('input')?.checked, text: document.querySelector('#loom_wbm_panel .wbm-status')?.textContent };
+            const row = document.querySelector('#loom_wbm_panel .wbm-book-row[data-book="' + CSS.escape(book) + '"]');
+            return { checked: row?.querySelector('.wbm-book-enabled input')?.checked, text: document.querySelector('#loom_wbm_panel .wbm-status')?.textContent };
         }, { book });
         check('denied toggle explains permission and leaves selection unchanged', !denied.checked && same(await selected(), [outside]), denied);
         await page(() => Loom.grantPermission('world-book-manager', 'host.worldinfo.manage'));
+        await click({ book, selectBook: true });
+        await click({ book: second, selectBook: true });
+        await input(PANEL + ' .wbm-bulk select', 'enable');
+        await click({ text: '执行' });
+        await waitNames([...new Set([...seed.data.names, book, second])], 'bulk enable merges selected books');
+        await input(PANEL + ' .wbm-bulk select', 'disable');
+        await click({ text: '执行' });
+        await waitNames(seed.data.names.filter(name => name !== book && name !== second), 'bulk disable removes selected books');
+        await click({ book, selectBook: true });
+        await click({ book: second, selectBook: true });
+        const bulkImportNames = ['Import A ' + runId, 'Import B ' + runId];
+        const importPayload = { format: 'loom-world-book-bundle', version: 1, worldBooks: bulkImportNames.map((name, index) => ({ name, data: { entries: { 0: { uid: 0, comment: name, content: 'bulk import fixture ' + index } } } })) };
+        await page(({ payload }) => {
+            const input = document.querySelector('#loom_wbm_panel .wbm-bulk input[type=file]');
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([JSON.stringify(payload)], 'bulk-fixture.json', { type: 'application/json' }));
+            input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+        }, { payload: importPayload });
+        const importedList = await cdp.waitFor('const r=await Loom.executeCapability("loom-host","worlds.list",null);const names=' + JSON.stringify(bulkImportNames) + ';return r.success&&names.every(n=>r.data.includes(n))?r.data:false;', TIMEOUT, 'multi-file import creates all bundle books');
+        for (const name of bulkImportNames) created.add(name);
+        check('bulk importer creates every book in an exported bundle', Boolean(importedList), importedList);
+        await cdp.waitFor('return (document.querySelector("#loom_wbm_panel .wbm-status")?.textContent||"").includes("已导入 2 本");', TIMEOUT, 'bulk import status');
+        await waitIdle();
+        await click({ book: bulkImportNames[0], selectBook: true });
+        await click({ book: bulkImportNames[1], selectBook: true });
+        await page(() => {
+            window.__wbmOldCreateObjectURL = URL.createObjectURL; window.__wbmOldAnchorClick = HTMLAnchorElement.prototype.click;
+            URL.createObjectURL = blob => { window.__wbmExportBlob = blob; return 'blob:wbm-test'; };
+            HTMLAnchorElement.prototype.click = function () { window.__wbmDownloadName = this.download; };
+        });
+        await input(PANEL + ' .wbm-bulk select', 'export');
+        await click({ text: '执行' });
+        await cdp.waitFor('return (document.querySelector("#loom_wbm_panel .wbm-status")?.textContent||"").includes("已导出 2 本");', TIMEOUT, 'bulk export status');
+        const exported = await page(async () => ({ name: window.__wbmDownloadName, payload: JSON.parse(await window.__wbmExportBlob.text()) }));
+        await page(() => { URL.createObjectURL = window.__wbmOldCreateObjectURL; HTMLAnchorElement.prototype.click = window.__wbmOldAnchorClick; delete window.__wbmOldCreateObjectURL; delete window.__wbmOldAnchorClick; });
+        check('bulk export downloads a round-trip bundle with both source books', exported.name?.endsWith('.json') && exported.payload.format === 'loom-world-book-bundle' && same(exported.payload.worldBooks.map(item => item.name), bulkImportNames) && exported.payload.worldBooks.every((item, index) => item.data?.entries?.[0]?.content === 'bulk import fixture ' + index), exported);
+        await waitIdle();
+        await page(() => { window.__wbmOldConfirm = window.confirm; window.confirm = () => true; });
+        await input(PANEL + ' .wbm-bulk select', 'remove');
+        await click({ text: '执行' });
+        await cdp.waitFor('const r=await Loom.executeCapability("loom-host","worlds.list",null);return r.success&&!r.data.includes(' + JSON.stringify(bulkImportNames[0]) + ')&&!r.data.includes(' + JSON.stringify(bulkImportNames[1]) + ');', TIMEOUT, 'bulk delete removes selected books');
+        await page(() => { window.confirm = window.__wbmOldConfirm; delete window.__wbmOldConfirm; });
+        await waitIdle();
+        created.delete(bulkImportNames[0]); created.delete(bulkImportNames[1]);
+        const resetBulkSelection = await call('worlds.selection.set', { names: seed.data.names });
+        check('bulk operations restore the pre-operation global selection', resetBulkSelection.success && same(resetBulkSelection.data.names, seed.data.names));
         await click({ book, text: '编辑' });
         await cdp.waitFor('return !!document.querySelector("#loom_wbm_panel .loom-wbm-entry-row");', TIMEOUT, 'entry rows loaded');
+        check('entry list separates enabled and disabled entries into foldable sections', await page(() => document.querySelectorAll('#loom_wbm_panel .wbm-entry-state-group').length === 2));
         const initialEntry = await page(async ({ book }) => {
             const result = await Loom.executeCapability('loom-host', 'worlds.export', { name: book }, { caller: 'verify-probe' });
             const [key, entry] = Object.entries(result.data?.data?.entries ?? {})[0] ?? [];
@@ -104,6 +182,8 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         }, { book });
         check('entry fixture is readable for quick-toggle acceptance', Boolean(initialEntry), initialEntry);
         await click({ selector: PANEL + ' .loom-wbm-entry-row[data-uid="' + initialEntry.uid + '"] .loom-wbm-entry' });
+        const enabledAccent = await page(() => getComputedStyle(document.querySelector('#loom_wbm_panel [data-field=enabled]')).accentColor);
+        check('entry enabled checkbox uses a green filled accent', enabledAccent === 'rgb(34, 197, 94)', enabledAccent);
         await input(PANEL + ' [data-field=content]', initialEntry.content + ' draft quick-toggle test');
         const draftBeforeToggle = await page(() => ({ value: document.querySelector('#loom_wbm_panel [data-field=content]')?.value, disabled: document.querySelector('#loom_wbm_panel [data-field=content]')?.disabled, saveDisabled: [...document.querySelectorAll('#loom_wbm_panel button')].find(button => button.textContent === '保存')?.disabled, status: document.querySelector('#loom_wbm_panel .wbm-status')?.textContent }));
         check('editing another field creates a saveable draft before quick toggle', draftBeforeToggle.value?.endsWith(' draft quick-toggle test') && draftBeforeToggle.saveDisabled === false, draftBeforeToggle);
@@ -247,9 +327,20 @@ export async function probeWorldBookGroups(cdp, assertThat, { books, runId, url,
         const mobile = await page(() => {
             const panel = document.querySelector('#loom_wbm_panel'), r = panel.getBoundingClientRect();
             const controls = [...panel.querySelectorAll('button,input,select')].map(e => e.matches('input[type=checkbox]') ? e.closest('label') : e);
-            return { left: r.left, right: r.right, client: panel.clientWidth, scroll: panel.scrollWidth, controls: controls.filter(e => e.getBoundingClientRect().width > 0).map(e => { const b = e.getBoundingClientRect(); return { w: b.width, h: b.height, text: e.textContent.slice(0, 55) }; }) };
+            return { left: r.left, right: r.right, client: panel.clientWidth, scroll: panel.scrollWidth, groupCollapsed: !panel.querySelector('.wbm-group-box')?.open, controls: controls.filter(e => e.getBoundingClientRect().width > 0).map(e => { const b = e.getBoundingClientRect(); return { w: b.width, h: b.height, text: e.textContent.slice(0, 55) }; }) };
         });
-        check('390px layout has 44px touch targets and no horizontal overflow', mobile.left >= -1 && mobile.right <= 391 && mobile.scroll <= mobile.client + 1 && mobile.controls.length > 0 && mobile.controls.every(e => e.w >= 44 && e.h >= 44), mobile);
+        check('390px layout folds scene groups, has 44px touch targets and no horizontal overflow', mobile.groupCollapsed && mobile.left >= -1 && mobile.right <= 391 && mobile.scroll <= mobile.client + 1 && mobile.controls.length > 0 && mobile.controls.every(e => e.w >= 44 && e.h >= 44), mobile);
+        const mobileCollapsed = await page(() => {
+            const g = document.querySelector('#loom_wbm_panel .wbm-group-box'), list = document.querySelector('#loom_wbm_panel .wbm-book-list');
+            return { height: g.getBoundingClientRect().height, summary: g.querySelector('summary').getBoundingClientRect().height, listTop: list.getBoundingClientRect().top + list.parentElement.scrollTop, siblings: g.parentElement === list.parentElement };
+        });
+        await click({ selector: PANEL + ' .wbm-group-box > summary' });
+        const mobileExpanded = await page(() => {
+            const list = document.querySelector('#loom_wbm_panel .wbm-book-list');
+            return { listTop: list.getBoundingClientRect().top + list.parentElement.scrollTop };
+        });
+        check('mobile groups share the list flow and collapse without reserved space', mobileCollapsed.siblings && mobileCollapsed.height <= mobileCollapsed.summary + 24 && mobileExpanded.listTop > mobileCollapsed.listTop + 100, { mobileCollapsed, mobileExpanded });
+        await click({ selector: PANEL + ' .wbm-group-box > summary' });
         await cdp.send('Emulation.clearDeviceMetricsOverride'); metrics = false;
         const missingName = '__loom_verify_' + runId + '_missing_world__';
         const missingId = 'verify-missing-' + runId;

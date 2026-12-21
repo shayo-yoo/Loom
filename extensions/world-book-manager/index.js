@@ -1,6 +1,6 @@
 import { registerNativeWorlds } from './native-worlds.js';
 import { managerStyles } from './styles.js';
-import { entriesFromBook, visibleEntries, filterBooks, entryTitle } from './model.js';
+import { entriesFromBook, visibleEntries, filterBooks, bulkSelection, replaceContent, entryTitle, SORT_OPTIONS, DEFAULT_SORT } from './model.js';
 import { createEntryDraft, draftPatch, mountEntryEditor, applyEntryPatch } from './editor.js';
 import { normalizeGroups, createGroup, updateGroup, removeGroup, groupSelection, matchingGroups } from './groups.js';
 
@@ -9,12 +9,16 @@ const BUTTON_ID = 'loom_wbm_button';
 const ROW_HEIGHT = 58;
 const GROUP_KEY = 'worldBookGroups';
 let owner = null, client = null, panel = null, launcher = null, nodes = {}, generation = 0;
-let books = [], entries = [], selectedBook = '', selectedUid = null, draft = null;
-let loading = false, saving = false, mutating = false, dirty = false, bookQuery = '', query = '', enabled = 'all', sort = 'default';
+let books = [], entries = [], selectedBook = '', selectedUid = null, draft = null, selectedBooks = new Set();
+let loading = false, saving = false, mutating = false, exporting = false, dirty = false, bookQuery = '', query = '', enabled = 'all', sort = 'default';
 let filtered = [], resizeObserver, booksGeneration = 0;
 let pane = 'books', stopViewport = null, stopNativeWorlds = null, unsubscribeSelection = null, unsubscribeChat = null, unsubscribeCharacter = null;
+let lastMobile = null;
 let groups = normalizeGroups(null), groupId = '', groupName = '', selectedWorlds = [], tagDraft = '';
 let detectingProfile = false, profileDetectionPending = false, profileDetectionAuto = false;
+let sortPriority = [...DEFAULT_SORT], entryFold = { enabled: true, disabled: true };
+let bookEnabledSnapshot = new Set();
+let entryEnabledSnapshot = new Map();
 
 export default {
     activate({ id }) {
@@ -22,12 +26,13 @@ export default {
         stopNativeWorlds = registerNativeWorlds(id);
         owner = id;
         client = globalThis.Loom.createCapabilityClient(id);
+        try { const saved = JSON.parse(globalThis.localStorage.getItem('loom-world-book-manager.sort-priority') || 'null'); if (Array.isArray(saved) && saved.length) sortPriority = saved.filter(item => SORT_OPTIONS.some(([key]) => key === item.key) && ['asc','desc'].includes(item.direction)); } catch { sortPriority = [...DEFAULT_SORT]; }
         groups = normalizeGroups(client.getState(GROUP_KEY)); groupId = ''; groupName = ''; selectedWorlds = [];
-        books = []; entries = []; selectedBook = ''; selectedUid = null; draft = null;
-        loading = saving = mutating = dirty = detectingProfile = profileDetectionPending = profileDetectionAuto = false; bookQuery = query = ''; enabled = 'all'; sort = 'default';
+        books = []; entries = []; selectedBook = ''; selectedUid = null; draft = null; selectedBooks = new Set();
+        loading = saving = mutating = exporting = dirty = detectingProfile = profileDetectionPending = profileDetectionAuto = false; bookQuery = query = ''; enabled = 'all'; sort = 'default';
         pane = 'books'; tagDraft = ''; mount();
         unsubscribeSelection = globalThis.Loom.subscribe(id, 'host:worldinfo:selection:changed', () => {
-            if (owner && !panel?.hidden) void loadBooks();
+            if (owner && !panel?.hidden && !mutating) void loadBooks();
         });
         unsubscribeChat = globalThis.Loom.subscribe(id, 'host:chat:changed', () => {
             if (owner) void detectProfileForContext(true);
@@ -64,6 +69,61 @@ function input(label, parent, handler, tag = 'input') {
     node.addEventListener('input', handler); return node;
 }
 function status(text) { if (nodes.status) nodes.status.textContent = text; }
+function renderSortPriority() {
+    if (!nodes.sortOrder) return;
+    const labels = new Map(SORT_OPTIONS);
+    const orderedKeys = [...sortPriority.map(item => item.key), ...SORT_OPTIONS.map(([key]) => key).filter(key => !sortPriority.some(item => item.key === key))];
+    nodes.sortOrder.replaceChildren(...orderedKeys.map(key => {
+        const label = labels.get(key);
+        const item = sortPriority.find(value => value.key === key);
+        const option = element('option', (item ? (sortPriority.indexOf(item) + 1) + '. ' : '— ') + label + (item ? (item.direction === 'asc' ? ' · 升序' : ' · 降序') : ''), null, { value: key });
+        option.selected = Boolean(item); return option;
+    }));
+    const previousTarget = nodes.sortTarget.value;
+    nodes.sortTarget.replaceChildren(...sortPriority.map(item => element('option', labels.get(item.key), null, { value: item.key })));
+    if (sortPriority.some(item => item.key === previousTarget)) nodes.sortTarget.value = previousTarget;
+    const index = sortPriority.findIndex(item => item.key === nodes.sortTarget.value);
+    nodes.sortUp.disabled = index <= 0;
+    nodes.sortDown.disabled = index < 0 || index >= sortPriority.length - 1;
+    nodes.sortDirection.value = sortPriority[index]?.direction ?? 'desc';
+}
+function saveSortPriority() {
+    try { globalThis.localStorage.setItem('loom-world-book-manager.sort-priority', JSON.stringify(sortPriority)); } catch { /* private browsing may deny storage */ }
+}
+function moveSortPriority(delta) {
+    const index = sortPriority.findIndex(item => item.key === nodes.sortTarget.value), next = index + delta;
+    if (index < 0 || next < 0 || next >= sortPriority.length) return;
+    [sortPriority[index], sortPriority[next]] = [sortPriority[next], sortPriority[index]];
+    nodes.sortTarget.value = sortPriority[next].key;
+    saveSortPriority(); renderSortPriority(); renderEntries(true);
+}
+async function replaceEntryContent() {
+    if (dirty) { status('请先保存或撤销当前条目修改，再执行正文替换。'); return; }
+    const find = nodes.replaceFind.value;
+    if (!find) { status('请输入需要查找的正文内容。'); return; }
+    try { if (nodes.replaceRegex.checked) new RegExp(find, 'gu'); }
+    catch (error) { status('正则表达式无效：' + error.message); return; }
+    const changes = entries.map(entry => {
+        const source = String(entry.content ?? '');
+        const result = replaceContent(source, find, nodes.replaceWith.value, nodes.replaceRegex.checked);
+        return result === source ? null : { entry, content: result };
+    }).filter(Boolean);
+    if (!changes.length) { status('当前世界书没有匹配内容。'); return; }
+    if (!globalThis.confirm('将在「' + selectedBook + '」中修改 ' + changes.length + ' 条目的正文。此操作会立即保存，继续吗？')) return;
+    return mutate(async (activation, capabilityClient) => {
+        const completed = [], failed = [];
+        for (const { entry, content } of changes) {
+            try { await host('worlds.entry.update', { name: selectedBook, uid: String(entry.uid), patch: { content } }, activation, capabilityClient); completed.push(String(entry.uid)); }
+            catch (error) { failed.push(String(entry.uid) + ': ' + error.message); }
+        }
+        if (completed.length) {
+            const changed = new Map(changes.filter(item => completed.includes(String(item.entry.uid))).map(item => [String(item.entry.uid), item.content]));
+            entries = entries.map(entry => changed.has(String(entry.uid)) ? { ...entry, content: changed.get(String(entry.uid)), searchText: [entry.uid, entry.comment, ...(entry.key ?? []), ...(entry.keysecondary ?? []), changed.get(String(entry.uid))].join(' ').normalize('NFKC').toLocaleLowerCase() } : entry);
+            draft = null; selectedUid = null; dirty = false; updateEditor(); renderEntries(true);
+        }
+        status('已替换 ' + completed.length + ' 条目。' + (failed.length ? '失败：' + failed.join('；') : ''));
+    });
+}
 function mount() {
     const style = element('style', '', document.head, { id: 'loom_wbm_style' });
     style.textContent = managerStyles;
@@ -87,8 +147,28 @@ function mount() {
     const bookCol = nodes.bookCol = element('div', '', layout, { class: 'loom-wbm-column loom-wbm-books' });
     nodes.bookSearch = input('搜索世界书', bookCol, event => { bookQuery = event.target.value; renderBooks(); });
     nodes.bookCount = element('small', '', bookCol);
-    const groupBox = element('section', '', bookCol, { class: 'wbm-group-box' });
-    element('strong', '全局启用与场景分组', groupBox);
+    nodes.bulk = element('div', '', bookCol, { class: 'wbm-bulk' });
+    const selectAllLabel = element('label', '', nodes.bulk, { class: 'wbm-select-all' });
+    nodes.selectAll = element('input', '', selectAllLabel, { type: 'checkbox', 'aria-label': '选择当前显示的世界书' });
+    element('span', '全选', selectAllLabel);
+    nodes.selectAll.addEventListener('change', () => {
+        const visible = filterBooks(books, bookQuery);
+        for (const name of visible) nodes.selectAll.checked ? selectedBooks.add(name) : selectedBooks.delete(name);
+        renderBooks();
+    });
+    nodes.selectedCount = element('small', '已选 0 本', nodes.bulk);
+    nodes.bulkAction = element('select', '', nodes.bulk, { 'aria-label': '批量操作' });
+    for (const [value, label] of [['', '批量操作…'], ['enable', '全局启用'], ['disable', '全局停用'], ['export', '导出'], ['remove', '删除']]) element('option', label, nodes.bulkAction, { value });
+    nodes.bulkAction.addEventListener('change', () => renderBooks());
+    nodes.applyBulk = action('执行', nodes.bulk, () => void applyBulkAction());
+    nodes.importButton = action('导入', nodes.bulk, () => nodes.importFile.click());
+    nodes.importFile = element('input', '', nodes.bulk, { type: 'file', accept: '.json,application/json', multiple: '', 'aria-label': '选择世界书 JSON 文件' });
+    nodes.importFile.addEventListener('change', () => { const files = [...nodes.importFile.files]; nodes.importFile.value = ''; if (files.length) void importWorldBooks(files); });
+    const bookContent = element('div', '', bookCol, { class: 'loom-wbm-scroll wbm-book-content' });
+    const groupBox = element('details', '', bookContent, { class: 'wbm-group-box' });
+    nodes.groupBox = groupBox;
+    groupBox.open = !mobile();
+    element('summary', '场景分组与全局启用', groupBox);
     nodes.groupSelect = element('select', '', groupBox, { class: 'wbm-group-select', 'aria-label': '场景分组' });
     nodes.groupSelect.addEventListener('change', () => {
         groupId = nodes.groupSelect.value;
@@ -116,17 +196,48 @@ function mount() {
     nodes.bindChat = action('绑定当前对话', groupActions, () => void bindCurrentContext('chat'));
     nodes.saveTags = action('保存 Tag 规则', groupActions, () => void saveTagRule());
     nodes.groupStatus = element('small', '', groupBox, { class: 'wbm-group-status' });
-    nodes.books = element('div', '', bookCol, { class: 'loom-wbm-scroll', 'aria-label': '世界书列表' });
+    nodes.books = element('div', '', bookContent, { class: 'wbm-book-list', 'aria-label': '世界书列表' });
+    nodes.enabledBooks = element('details', '', nodes.books, { class: 'wbm-state-group', open: '' });
+    element('summary', '已启用世界书', nodes.enabledBooks);
+    nodes.enabledBookRows = element('div', '', nodes.enabledBooks, { class: 'wbm-state-rows' });
+    nodes.disabledBooks = element('details', '', nodes.books, { class: 'wbm-state-group', open: '' });
+    element('summary', '未启用世界书', nodes.disabledBooks);
+    nodes.disabledBookRows = element('div', '', nodes.disabledBooks, { class: 'wbm-state-rows' });
     const listCol = nodes.listCol = element('div', '', layout, { class: 'loom-wbm-column' });
     nodes.search = input('搜索条目', listCol, event => { query = event.target.value; renderEntries(true); });
-    nodes.search.placeholder = '名称 / 关键词 / 全文 / UID';
+    nodes.search.placeholder = '正文 / 名称 / 关键词 / UID';
     const filters = element('div', '', listCol, { class: 'loom-wbm-filters' });
     nodes.filter = element('select', '', filters, { 'aria-label': '启用状态筛选' });
-    for (const [value, label] of [['all','全部状态'],['enabled','仅启用'],['disabled','仅未启用']]) element('option',label,nodes.filter,{value});
+    for (const [value, label] of [['all','全部条目'],['enabled','仅启用'],['disabled','仅未启用']]) element('option',label,nodes.filter,{value});
     nodes.filter.addEventListener('change', () => { enabled = nodes.filter.value; renderEntries(true); });
-    nodes.sort = element('select', '', filters, { 'aria-label': '条目排序' });
-    for (const [value,label] of [['default','默认：启用 → 新建 → 深度'],['name','按名称排序'],['time','按时间排序（新在前）'],['depth','按深度排序（高在前）']]) element('option',label,nodes.sort,{value});
-    nodes.sort.addEventListener('change', () => { sort = nodes.sort.value; renderEntries(true); });
+    nodes.sortSettings = element('details', '', filters, { class: 'wbm-sort-settings' });
+    element('summary', '排序优先级设置', nodes.sortSettings);
+    nodes.sortOrder = element('select', '', nodes.sortSettings, { class: 'wbm-sort-order', multiple: '', 'aria-label': '选择排序条件，选择的多个条件按列表顺序比较' });
+    const sortActions = element('div', '', nodes.sortSettings, { class: 'wbm-sort-actions' });
+    nodes.sortTarget = element('select', '', sortActions, { 'aria-label': '选择要移动或调整方向的排序条件' });
+    nodes.sortUp = action('上移', sortActions, () => moveSortPriority(-1));
+    nodes.sortDown = action('下移', sortActions, () => moveSortPriority(1));
+    nodes.sortDirection = element('select', '', sortActions, { 'aria-label': '所选排序项方向' });
+    element('option', '降序', nodes.sortDirection, { value: 'desc' }); element('option', '升序', nodes.sortDirection, { value: 'asc' });
+    nodes.sortDirection.addEventListener('change', () => { const item = sortPriority.find(value => value.key === nodes.sortTarget.value); if (item) { item.direction = nodes.sortDirection.value; saveSortPriority(); renderEntries(true); renderSortPriority(); } });
+    nodes.sortTarget.addEventListener('change', renderSortPriority);
+    nodes.sortOrder.addEventListener('change', () => {
+        const selected = new Set([...nodes.sortOrder.selectedOptions].map(option => option.value));
+        sortPriority = [...sortPriority.filter(item => selected.delete(item.key)), ...[...selected].map(key => ({ key, direction: 'desc' }))];
+        saveSortPriority(); renderSortPriority(); renderEntries(true);
+    });
+    try {
+        const saved = JSON.parse(globalThis.localStorage.getItem('loom-world-book-manager.sort-priority') || 'null');
+        if (Array.isArray(saved) && saved.length) sortPriority = saved.filter(item => SORT_OPTIONS.some(([key]) => key === item.key) && ['asc', 'desc'].includes(item.direction));
+    } catch { /* use defaults */ }
+    renderSortPriority();
+    nodes.replaceBox = element('details', '', filters, { class: 'wbm-replace' });
+    element('summary', '正文搜索与替换', nodes.replaceBox);
+    nodes.replaceFind = element('input', '', nodes.replaceBox, { placeholder: '查找正文', 'aria-label': '查找正文' });
+    nodes.replaceWith = element('input', '', nodes.replaceBox, { placeholder: '替换为', 'aria-label': '替换为' });
+    const regexLabel = element('label', '', nodes.replaceBox, { class: 'wbm-regex-label' });
+    nodes.replaceRegex = element('input', '', regexLabel, { type: 'checkbox', 'aria-label': '使用正则表达式' }); element('span', '正则表达式', regexLabel);
+    nodes.replaceButton = action('替换当前世界书正文', nodes.replaceBox, () => void replaceEntryContent());
     nodes.count = element('small', '', listCol);
     nodes.list = element('div', '', listCol, { class: 'loom-wbm-scroll', 'aria-label': '条目列表', tabindex: '0' });
     nodes.list.addEventListener('scroll', renderWindow);
@@ -147,6 +258,7 @@ function mobile() { return (document.defaultView?.innerWidth ?? 1024) <= 650; }
 function updateNavigation() {
     if (!nodes.nav) return;
     const small = mobile();
+    if (lastMobile !== small) { if (nodes.groupBox) nodes.groupBox.open = !small; lastMobile = small; }
     for (const [node, name] of [[nodes.bookCol, 'books'], [nodes.listCol, 'entries'], [nodes.editor, 'editor']]) node.hidden = small && pane !== name;
     nodes.nav.hidden = !small;
     nodes.back.hidden = pane === 'books';
@@ -244,12 +356,24 @@ function renderGroupControls() {
     nodes.profileTags.disabled ||= !group; nodes.profileTagMode.disabled ||= !group; nodes.saveTags.disabled ||= !group;
 }
 function renderBooks() {
-    const visible = filterBooks(books, bookQuery); nodes.books.replaceChildren();
+    const visible = filterBooks(books, bookQuery); nodes.enabledBookRows.replaceChildren(); nodes.disabledBookRows.replaceChildren();
+    selectedBooks = new Set([...selectedBooks].filter(name => books.includes(name)));
     nodes.bookCount.textContent = selectedWorlds.length + ' 本全局启用 · 显示 ' + visible.length + ' / ' + books.length + ' 本';
+    nodes.selectedCount.textContent = '已选 ' + selectedBooks.size + ' 本';
+    nodes.selectAll.checked = visible.length > 0 && visible.every(name => selectedBooks.has(name));
+    nodes.selectAll.indeterminate = !nodes.selectAll.checked && visible.some(name => selectedBooks.has(name));
+    nodes.bulkAction.disabled = mutating || exporting || saving || loading || selectedBooks.size === 0;
+    nodes.applyBulk.disabled = mutating || exporting || saving || loading || selectedBooks.size === 0 || !nodes.bulkAction.value || (nodes.bulkAction.value !== 'export' && !globalThis.Loom.checkPermission(owner, 'host.worldinfo.manage'));
+    nodes.importButton.disabled = mutating || exporting || saving || loading || !globalThis.Loom.checkPermission(owner, 'host.worldinfo.manage');
+    nodes.importButton.title = nodes.importButton.disabled ? '需要 host.worldinfo.manage 权限' : '批量导入 JSON 世界书';
     for (const name of visible) {
-        const row = element('div', '', nodes.books, { class: 'wbm-book-row', 'data-book': name });
-        const label = element('label', '', row);
-        element('span', name, label);
+        const row = element('div', '', bookEnabledSnapshot.has(name) ? nodes.enabledBookRows : nodes.disabledBookRows, { class: 'wbm-book-row', 'data-book': name });
+        const selectLabel = element('label', '', row, { class: 'wbm-book-select' });
+        const select = element('input', '', selectLabel, { type: 'checkbox', 'aria-label': '选择 ' + name });
+        select.checked = selectedBooks.has(name); select.disabled = mutating || loading;
+        select.addEventListener('change', () => { select.checked ? selectedBooks.add(name) : selectedBooks.delete(name); renderBooks(); });
+        element('span', name, row, { class: 'wbm-book-title', title: name });
+        const label = element('label', '', row, { class: 'wbm-book-enabled', title: '全局启用/停用' });
         const toggle = element('input', '', label, { type: 'checkbox', 'aria-label': '全局启用 ' + name });
         toggle.checked = selectedWorlds.includes(name); toggle.disabled = mutating || loading;
         toggle.addEventListener('change', () => void toggleBook(name, toggle.checked));
@@ -259,11 +383,97 @@ function renderBooks() {
         const group = selectedGroup();
         if (group) action(group.books.includes(name) ? '移出分组' : '加入分组', row, () => void toggleMember(name));
     }
-    if (!visible.length) element('small', '没有匹配的世界书', nodes.books);
+    if (!visible.some(name => bookEnabledSnapshot.has(name))) element('small', '没有匹配的世界书', nodes.enabledBookRows);
+    if (!visible.some(name => !bookEnabledSnapshot.has(name))) element('small', '没有匹配的世界书', nodes.disabledBookRows);
     renderGroupControls();
 }
+async function applyBulkAction() {
+    const names = books.filter(name => selectedBooks.has(name)), operation = nodes.bulkAction.value;
+    if (!names.length || !operation) return;
+    if (operation === 'export') return exportWorldBooks(names);
+    if (operation === 'remove' && !globalThis.confirm('将永久删除 ' + names.length + ' 本世界书：\n' + names.join('、') + '\n\n此操作无法撤销。继续吗？')) return;
+    return mutate(async (activation, capabilityClient) => {
+        const completed = [], failed = [];
+        if (operation === 'enable' || operation === 'disable') {
+            try {
+                const current = await host('worlds.selection.get', null, activation, capabilityClient);
+                const next = bulkSelection(current.names, names, operation);
+                await writeSelection(next, activation, capabilityClient);
+                completed.push(...names);
+            } catch (error) { failed.push(...names.map(name => name + '：' + error.message)); }
+        } else {
+            for (const name of names) {
+                try {
+                    await host('worlds.remove', { name, confirm: name }, activation, capabilityClient);
+                    selectedBooks.delete(name);
+                    completed.push(name);
+                } catch (error) { failed.push(name + '：' + error.message); }
+            }
+        }
+        if (operation === 'remove') {
+            const selection = await host('worlds.selection.get', null, activation, capabilityClient);
+            const remaining = selection.names.filter(name => !completed.includes(name));
+            if (remaining.length !== selection.names.length) await writeSelection(remaining, activation, capabilityClient);
+            books = await host('worlds.list', null, activation, capabilityClient);
+            if (!books.includes(selectedBook)) { selectedBook = ''; entries = []; selectedUid = null; draft = null; dirty = false; }
+        }
+        nodes.bulkAction.value = '';
+        renderBooks();
+        status((operation === 'enable' ? '已全局启用 ' : operation === 'disable' ? '已全局停用 ' : '已删除 ') + completed.length + ' 本。' + (failed.length ? '失败：' + failed.join('；') : ''));
+    });
+}
+async function exportWorldBooks(names) {
+    if (exporting) return;
+    const activation = owner;
+    exporting = true; renderBooks();
+    try {
+        const worldBooks = [];
+        for (const name of names) {
+            const result = await host('worlds.export', { name });
+            worldBooks.push({ name, data: result.data });
+        }
+        const payload = worldBooks.length === 1 ? worldBooks[0].data : { format: 'loom-world-book-bundle', version: 1, worldBooks };
+        const filename = worldBooks.length === 1
+            ? worldBooks[0].name.replace(/[<>:"/\|?*\u0000-\u001f]/g, '_').slice(0, 120) + '.json'
+            : 'world-books-' + new Date().toISOString().slice(0, 10) + '.json';
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = element('a', '', document.body, { download: filename, href: url });
+        link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status('已导出 ' + worldBooks.length + ' 本世界书。');
+    } catch (error) { status('导出失败：' + error.message); }
+    finally { if (activation === owner) { exporting = false; renderBooks(); } }
+}
+async function importWorldBooks(files) {
+    return mutate(async (activation, capabilityClient) => {
+        let imported = 0; const failed = [];
+        for (const file of files) {
+            try {
+                if (file.size > 5_000_000) throw new Error('单个文件不能超过 5 MB');
+                const parsed = JSON.parse(await file.text());
+                if (parsed?.format === 'loom-world-book-bundle' && parsed.version !== 1) throw new Error('不支持的世界书包版本');
+                const items = parsed?.format === 'loom-world-book-bundle' && Array.isArray(parsed.worldBooks)
+                    ? parsed.worldBooks : [{ name: file.name.replace(/\.json$/i, ''), data: parsed }];
+                if (!items.length) throw new Error('文件中没有世界书');
+                for (const item of items) {
+                    const name = String(item?.name ?? '').trim();
+                    if (!name || !item.data || typeof item.data !== 'object') { failed.push(file.name + '：格式无效'); continue; }
+                    try { await host('worlds.import', { name, data: item.data }, activation, capabilityClient); imported++; }
+                    catch (error) { failed.push(name + '：' + error.message); }
+                }
+            } catch (error) { failed.push(file.name + '：' + error.message); }
+        }
+        books = await host('worlds.list', null, activation, capabilityClient);
+        renderBooks();
+        status('已导入 ' + imported + ' 本。' + (failed.length ? '未导入：' + failed.join('；') : ''));
+    });
+}
 function renderEntries(reset = false) {
-    filtered = visibleEntries(entries, { query, enabled, sort });
+    if (reset) filtered = visibleEntries(entries, { query, enabled, sortPriority });
+    else {
+        const latest = new Map(entries.map(entry => [String(entry.uid), entry]));
+        filtered = filtered.map(entry => latest.get(String(entry.uid)) ?? entry).filter(entry => enabled === 'all' || entry.enabled === (enabled === 'enabled'));
+    }
     nodes.count.textContent = filtered.length + ' / ' + entries.length + ' 条';
     if (reset) nodes.list.scrollTop = 0;
     renderWindow();
@@ -272,11 +482,27 @@ function renderWindow() {
     if (!nodes.list) return;
     const list = nodes.list, scroll = list.scrollTop;
     const focusedControl = list.contains(document.activeElement) ? { uid: document.activeElement.closest('[data-uid]')?.dataset.uid, toggle: document.activeElement.matches('.loom-wbm-entry-toggle input') } : null;
-    const start = Math.max(0, Math.floor(scroll / ROW_HEIGHT) - 5);
-    const end = Math.min(filtered.length, start + Math.ceil((list.clientHeight || 480) / ROW_HEIGHT) + 12);
-    const fragment = document.createDocumentFragment();
-    const top = element('div', '', fragment); top.style.height = (start * ROW_HEIGHT) + 'px';
-    for (const entry of filtered.slice(start,end)) {
+    const groups = [
+        { key: 'enabled', label: '已启用条目', rows: filtered.filter(entry => entryEnabledSnapshot.get(String(entry.uid)) ?? entry.enabled) },
+        { key: 'disabled', label: '未启用条目', rows: filtered.filter(entry => !(entryEnabledSnapshot.get(String(entry.uid)) ?? entry.enabled)) },
+    ];
+    const fragment = document.createDocumentFragment(); let groupTop = 0;
+    for (const group of groups) {
+      const details = element('details', '', fragment, { class: 'wbm-state-group wbm-entry-state-group' });
+      details.open = entryFold[group.key];
+      details.addEventListener('toggle', () => {
+        if (!list.contains(details) || nodes.list !== list || entryFold[group.key] === details.open) return;
+        entryFold[group.key] = details.open;
+        renderWindow();
+      });
+      const summary = element('summary', group.label + ' · ' + group.rows.length, details);
+      const summaryHeight = 44;
+      if (details.open) {
+        const body = element('div', '', details, { class: 'wbm-entry-group-rows' });
+        const start = Math.min(group.rows.length, Math.max(0, Math.floor((scroll - groupTop - summaryHeight) / ROW_HEIGHT) - 3));
+        const end = Math.min(group.rows.length, start + Math.ceil((list.clientHeight || 480) / ROW_HEIGHT) + 8);
+        const top = element('div', '', body); top.style.height = (start * ROW_HEIGHT) + 'px';
+        for (const entry of group.rows.slice(start,end)) {
         const row = element('div', '', fragment, { class: 'loom-wbm-entry-row', 'data-uid': String(entry.uid) });
         const button = action((entry.enabled ? '● ' : '○ ') + entryTitle(entry), row, () => selectEntry(entry.uid));
         button.className = 'loom-wbm-entry' + (entry.uid === selectedUid ? ' loom-wbm-selected' : '');
@@ -288,8 +514,12 @@ function renderWindow() {
         toggle.checked = entry.enabled; toggle.disabled = mutating || saving || !globalThis.Loom.checkPermission(owner, 'host.worldinfo.write');
         if (toggle.disabled && !mutating && !saving) toggle.title = '需要 host.worldinfo.write 权限';
         toggle.addEventListener('change', () => void toggleEntry(entry, toggle.checked));
+        body.append(row);
+        }
+        const bottom = element('div', '', body); bottom.style.height = ((group.rows.length - end) * ROW_HEIGHT) + 'px';
+        groupTop += summaryHeight + group.rows.length * ROW_HEIGHT;
+      } else groupTop += summaryHeight;
     }
-    const bottom = element('div', '', fragment); bottom.style.height = ((filtered.length - end) * ROW_HEIGHT) + 'px';
     if (!filtered.length) element('p', loading ? '正在加载…' : '没有匹配的条目', fragment);
     list.replaceChildren(fragment); list.scrollTop = scroll;
     if (focusedControl?.uid && !nodes.listCol.hidden) {
@@ -330,7 +560,7 @@ async function host(capability, data, caller = owner, capabilityClient = client)
         const code = result.error?.code ?? 'ERROR';
         let message = result.error?.message ?? '调用失败';
         if (code === 'PERMISSION_DENIED') {
-            const permission = capability === 'worlds.selection.set' ? 'host.worldinfo.manage' : 'host.worldinfo.write';
+            const permission = ['worlds.selection.set', 'worlds.import', 'worlds.remove'].includes(capability) ? 'host.worldinfo.manage' : 'host.worldinfo.write';
             message = '没有写入权限：请先在 Loom 面板授权 ' + permission + '。';
         }
         throw new Error(code + ': ' + message);
@@ -342,7 +572,7 @@ async function loadBooks() {
     try {
         const [listed, selection] = await Promise.all([host('worlds.list', null), host('worlds.selection.get', null)]);
         if (ticket !== booksGeneration || !owner) return;
-        books = listed; selectedWorlds = selection.names; groups = normalizeGroups(client.getState(GROUP_KEY));
+        books = listed; selectedWorlds = selection.names; bookEnabledSnapshot = new Set(selection.names); groups = normalizeGroups(client.getState(GROUP_KEY));
         if (!selectedGroup()) { groupId = ''; groupName = ''; }
         else groupName = selectedGroup().name;
         renderBooks(); renderGroupControls();
@@ -502,9 +732,9 @@ async function loadBook(name) {
     try {
         const result = await host('worlds.export', {name});
         if (ticket !== generation || !owner) return;
-        entries = entriesFromBook(result.data); status('已载入「' + name + '」：' + entries.length + ' 条。');
+        entries = entriesFromBook(result.data); entryEnabledSnapshot = new Map(entries.map(entry => [String(entry.uid), entry.enabled])); status('已载入「' + name + '」：' + entries.length + ' 条。');
     } catch (error) { if (ticket === generation && owner) status(error.message); }
-    finally { if (ticket === generation && owner) { loading = false; renderEntries(true); } }
+    finally { if (ticket === generation && owner) { loading = false; renderBooks(); renderEntries(true); } }
 }
 async function saveEntry() {
     if (!draft || saving || mutating || !dirty) return;
@@ -535,7 +765,7 @@ function toggleEntry(entry, enabled) {
         await host('worlds.entry.update', { name, uid, patch: { enabled } }, activation, capabilityClient);
         const current = entries.find(item => String(item.uid) === uid);
         if (!current) throw new Error('条目已不在当前列表，请刷新后重试。');
-        const updated = { ...current, enabled };
+        const updated = { ...current, enabled, disable: !enabled };
         entries = entries.map(item => String(item.uid) === uid ? updated : item);
         if (String(selectedUid) === uid && draft) {
             draft.values.enabled = enabled; draft.baseline.enabled = enabled;

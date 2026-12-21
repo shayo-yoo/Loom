@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installDomFixture, createEvent } from '../../Loom UI/dom-fixture.js';
+import { installDomFixture, createEvent } from '../dom-fixture.js';
 import { readDirectory, normalizePackage } from './archive.js';
 import { createImporterPanel } from './panel.js';
 
@@ -201,9 +201,17 @@ test('chooser buttons directly open separate native ZIP, directory and multiple-
     assert.equal(h.input('folder').multiple, true);
     assert.equal(h.input('files').multiple, true);
     assert.equal(h.input('files').hasAttribute('webkitdirectory'), false);
-    assert.match(h.root.textContent, /完整 ZIP 无需解压/);
-    assert.match(h.root.textContent, /确认安装后才执行代码/);
-    assert.match(h.root.textContent, /不写服务器目录/);
+    assert.doesNotMatch(h.root.textContent, /完整 ZIP 无需解压/);
+    const dialog = h.root.querySelector('dialog');
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; dialog.dispatchEvent(createEvent('close')); };
+    h.action('help').click();
+    assert.equal(dialog.open, true);
+    assert.match(dialog.textContent, /完整 ZIP 无需解压/);
+    assert.match(dialog.textContent, /确认安装后才执行代码/);
+    assert.match(dialog.textContent, /不写服务器目录/);
+    dialog.dispatchEvent(createEvent('click'));
+    assert.equal(dialog.open, false);
     assert.equal(h.root.querySelector('[data-import-more]').open ?? false, false, 'secondary choices start collapsed');
     assert.equal(h.root.open, true, 'the importer remains immediately available');
     assert.deepEqual(h.calls.install, []);

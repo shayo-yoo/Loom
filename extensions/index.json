@@ -30,25 +30,11 @@
       "contentHash": "fnv1a64:3d672977ff5c3cf3"
     },
     {
-      "id": "local-importer",
-      "name": "本地扩展导入",
-      "version": "0.2.2",
-      "author": "loom",
-      "description": "从公开 GitHub 仓库、ZIP、文件夹或根目录多文件导入，检查更新，预览并安装 Loom 扩展；包保存在当前浏览器和酒馆账户中。",
-      "manifest": "extensions/local-importer/manifest.json",
-      "entry": "extensions/local-importer/index.js",
-      "dependencies": [
-        "loom-ui"
-      ],
-      "permissions": [],
-      "contentHash": "fnv1a64:de6fe3730c162997"
-    },
-    {
       "id": "world-book-manager",
       "name": "世界书管理器",
-      "version": "0.5.0",
+      "version": "0.7.1",
       "author": "loom",
-      "description": "编辑原生世界书条目，快速启停，并按角色卡、对话和 Tag 切换场景档案。",
+      "description": "管理原生世界书与条目，支持批量操作、导入导出和场景档案。",
       "manifest": "extensions/world-book-manager/manifest.json",
       "entry": "extensions/world-book-manager/index.js",
       "dependencies": [],
@@ -56,7 +42,7 @@
         "host.worldinfo.write",
         "host.worldinfo.manage"
       ],
-      "contentHash": "fnv1a64:a0cea40a0162162c"
+      "contentHash": "fnv1a64:44bcb7b47490f217"
     }
   ]
 }

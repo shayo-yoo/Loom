@@ -1,0 +1,242 @@
+Browser data target: C:\Users\34544\AppData\Local\Temp\loom-regression-fresh-2\data\default-user (run ebfb2e5d1adf)
+Launching headless Chrome against http://127.0.0.1:5822/
+PASS  the isolated acceptance conversation is created
+PASS  mutating probes use the run-owned conversation
+PASS  the bundled world-book manager activates
+PASS  the manager launcher and panel are mounted  — {"button":true,"panel":true,"hidden":true}
+PASS  the scratch book for the manager is ready  — {"created":true,"entry":true,"error":null}
+PASS  world-book groups: additional scratch names have no collision  — []
+PASS  world-book groups: create __loom_verify_ebfb2e5d1adf_wbm_group__  — {"name":"__loom_verify_ebfb2e5d1adf_wbm_group__","created":true}
+PASS  world-book groups: create __loom_verify_ebfb2e5d1adf_wbm_outside__  — {"name":"__loom_verify_ebfb2e5d1adf_wbm_outside__","created":true}
+PASS  world-book groups: hidden startup finishes rendering instead of looping  — {"mutations":0,"observationMs":250}
+PASS  world-book groups: initial global fixture selection saves  — {"names":["__loom_verify_ebfb2e5d1adf_wbm_outside__"],"previous":[]}
+PASS  world-book groups: book list separates globally enabled and disabled books into foldable sections
+PASS  world-book groups: entry toolbar exposes configurable sorting and body replacement
+PASS  world-book groups: real ST options use numeric values and show selected world  — [{"name":"__loom_verify_ebfb2e5d1adf_wbm__","value":"1","selected":false},{"name":"__loom_verify_ebfb2e5d1adf_wbm_group__","value":"2","selected":false},{"name":"__loom_verify_ebfb2e5d1adf_wbm_outside__","value":"3","selected":true}]
+PASS  world-book groups: desktop collapsed group releases its reserved blank area  — {"expandedLayout":{"open":true,"groupHeight":498,"listTop":754.890625},"collapsedLayout":{"groupHeight":37,"summaryHeight":19,"listTop":293.890625,"listHeight":321}}
+PASS  world-book groups: desktop expanded group pushes the world-book list down  — {"collapsedLayout":{"groupHeight":37,"summaryHeight":19,"listTop":293.890625,"listHeight":321},"reopenedLayout":{"groupHeight":498,"listTop":754.890625}}
+PASS  world-book groups: denied toggle explains permission and leaves selection unchanged  — {"checked":false,"text":"PERMISSION_DENIED: 没有写入权限：请先在 Loom 面板授权 host.worldinfo.manage。"}
+PASS  world-book groups: bulk enable merges selected books  — ["__loom_verify_ebfb2e5d1adf_wbm__","__loom_verify_ebfb2e5d1adf_wbm_group__","__loom_verify_ebfb2e5d1adf_wbm_outside__"]
+PASS  world-book groups: bulk disable removes selected books  — ["__loom_verify_ebfb2e5d1adf_wbm_outside__"]
+PASS  world-book groups: bulk importer creates every book in an exported bundle  — ["__loom_verify_ebfb2e5d1adf_target__","__loom_verify_ebfb2e5d1adf_wbm__","__loom_verify_ebfb2e5d1adf_wbm_group__","__loom_verify_ebfb2e5d1adf_wbm_outside__","Eldoria","Import A ebfb2e5d1adf","Import B ebfb2e5d1adf"]
+PASS  world-book groups: bulk export downloads a round-trip bundle with both source books  — {"name":"world-books-2026-12-21.json","payload":{"format":"loom-world-book-bundle","version":1,"worldBooks":[{"name":"Import A ebfb2e5d1adf","data":{"entries":{"0":{"uid":0,"comment":"Import A ebfb2e5d1adf","content":"bulk import fixture 0"}}}},{"name":"Import B ebfb2e5d1adf","data":{"entries":{"0":{"uid":0,"comment":"Import B ebfb2e5d1adf","content":"bulk import fixture 1"}}}}]}}
+PASS  world-book groups: bulk operations restore the pre-operation global selection
+PASS  world-book groups: entry list separates enabled and disabled entries into foldable sections
+PASS  world-book groups: real host export loads all twelve entries into the manager
+PASS  world-book groups: loaded entry groups stop rendering while idle  — {"mutations":0,"observationMs":250}
+PASS  world-book groups: cleanup restores original selection and removes extra fixture books
+FAIL  world-book manager probe  — Timed out waiting for: entry fold closed
+PASS  no Loom-related console errors
+
+Page console errors (7, not all Loom-related):
+  - [Bot Browser] Error loading master index: Error: Failed to load master index
+    at loadMasterIndex (http://127.0.0.1:5822/scripts/extensions/third-party/SillyTavern-BotBrowser/modules/services/cache.js:27:33)
+    at async initializeServiceCache (http://127.0.0.1:5822/scripts/extensions/third-party/SillyTavern-BotBrowser/modules/services/cache.js:556:9)
+    at async cache (http://127.0.0.1:5822/scripts/extensions/third-party/SillyTavern-BotBrowser/index.js:4076:9)
+  - [RPG Companion] Error loading settings: TypeError: Cannot create property 'inventory' on string '{
+  "stats": [
+    {
+      "id": "health",
+      "name": "Health",
+      "value": 100
+    },
+    {
+      "id": "satiety",
+      "name": "Satiety",
+      "value": 100
+    },
+    {
+      "id": "energy",
+      "name": "Energy",
+      "value": 100
+    },
+    {
+      "id": "hygiene",
+      "name": "Hygiene",
+      "value": 100
+    },
+    {
+      "id": "arousal",
+      "name": "Arousal",
+      "value": 0
+    }
+  ],
+  "status": {
+    "mood": "😐",
+    "conditions": "None"
+  },
+  "inventory": {
+    "onPerson": [],
+    "stored": []
+  },
+  "quests": {
+    "active": [],
+    "completed": []
+  }
+}'
+    at loadSettings (http://127.0.0.1:5822/scripts/extensions/third-party/rpg-companion-sillytavern/src/core/persistence.js:152:55)
+    at HTMLDocument.<anonymous> (http://127.0.0.1:5822/scripts/extensions/third-party/rpg-companion-sillytavern/index.js:1242:13)
+    at e (http://127.0.0.1:5822/lib/jquery-3.5.1.min.js:2:30005)
+    at t (http://127.0.0.1:5822/lib/jquery-3.5.1.min.js:2:30307)
+  - [RPG Companion] Error details: Cannot create property 'inventory' on string '{
+  "stats": [
+    {
+      "id": "health",
+      "name": "Health",
+      "value": 100
+    },
+    {
+      "id": "satiety",
+      "name": "Satiety",
+      "value": 100
+    },
+    {
+      "id": "energy",
+      "name": "Energy",
+      "value": 100
+    },
+    {
+      "id": "hygiene",
+      "name": "Hygiene",
+      "value": 100
+    },
+    {
+      "id": "arousal",
+      "name": "Arousal",
+      "value": 0
+    }
+  ],
+  "status": {
+    "mood": "😐",
+    "conditions": "None"
+  },
+  "inventory": {
+    "onPerson": [],
+    "stored": []
+  },
+  "quests": {
+    "active": [],
+    "completed": []
+  }
+}' TypeError: Cannot create property 'inventory' on string '{
+  "stats": [
+    {
+      "id": "health",
+      "name": "Health",
+      "value": 100
+    },
+    {
+      "id": "satiety",
+      "name": "Satiety",
+      "value": 100
+    },
+    {
+      "id": "energy",
+      "name": "Energy",
+      "value": 100
+    },
+    {
+      "id": "hygiene",
+      "name": "Hygiene",
+      "value": 100
+    },
+    {
+      "id": "arousal",
+      "name": "Arousal",
+      "value": 0
+    }
+  ],
+  "status": {
+    "mood": "😐",
+    "conditions": "None"
+  },
+  "inventory": {
+    "onPerson": [],
+    "stored": []
+  },
+  "quests": {
+    "active": [],
+    "completed": []
+  }
+}'
+    at loadSettings (http://127.0.0.1:5822/scripts/extensions/third-party/rpg-companion-sillytavern/src/core/persistence.js:152:55)
+    at HTMLDocument.<anonymous> (http://127.0.0.1:5822/scripts/extensions/third-party/rpg-companion-sillytavern/index.js:1242:13)
+    at e (http://127.0.0.1:5822/lib/jquery-3.5.1.min.js:2:30005)
+    at t (http://127.0.0.1:5822/lib/jquery-3.5.1.min.js:2:30307)
+  - [RPG Companion] Invalid inventory from settings, resetting to defaults
+  - [RPG Companion] Settings load failed, continuing with defaults: TypeError: Cannot create property 'inventory' on string '{
+  "stats": [
+    {
+      "id": "health",
+      "name": "Health",
+      "value": 100
+    },
+    {
+      "id": "satiety",
+      "name": "Satiety",
+      "value": 100
+    },
+    {
+      "id": "energy",
+      "name": "Energy",
+      "value": 100
+    },
+    {
+      "id": "hygiene",
+      "name": "Hygiene",
+      "value": 100
+    },
+    {
+      "id": "arousal",
+      "name": "Arousal",
+      "value": 0
+    }
+  ],
+  "status": {
+    "mood": "😐",
+    "conditions": "None"
+  },
+  "inventory": {
+    "onPerson": [],
+    "stored": []
+  },
+  "quests": {
+    "active": [],
+    "completed": []
+  }
+}'
+    at validateInventoryStructure (http://127.0.0.1:5822/scripts/extensions/third-party/rpg-companion-sillytavern/src/core/persistence.js:381:47)
+    at loadSettings (http://127.0.0.1:5822/scripts/extensions/third-party/rpg-companion-sillytavern/src/core/persistence.js:180:5)
+    at HTMLDocument.<anonymous> (http://127.0.0.1:5822/scripts/extensions/third-party/rpg-companion-sillytavern/index.js:1242:13)
+    at e (http://127.0.0.1:5822/lib/jquery-3.5.1.min.js:2:30005)
+    at t (http://127.0.0.1:5822/lib/jquery-3.5.1.min.js:2:30307)
+  - [RPG Parser] ❌ No tracker data found in response - parsing failed
+  - ReferenceError: updateMessageBlock is not defined
+    at EventEmitter.onMessageReceived (http://127.0.0.1:5822/scripts/extensions/third-party/rpg-companion-sillytavern/src/systems/integration/sillytavern.js:243:13)
+    at EventEmitter.emit (http://127.0.0.1:5822/lib/eventemitter.js:146:36)
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_target__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_scratch__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_copy__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_rename_src__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_rename_dst__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_wbm__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_wbm_group__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_wbm_outside__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_rename_link_src__
+PASS  cleanup world __loom_verify_ebfb2e5d1adf_rename_link_dst__
+PASS  cleanup card __loom_verify_ebfb2e5d1adf_context__
+PASS  cleanup card __loom_verify_ebfb2e5d1adf_char__
+PASS  cleanup card __loom_verify_ebfb2e5d1adf_chat__
+PASS  cleanup card __loom_verify_ebfb2e5d1adf_card_create__
+PASS  cleanup card __loom_verify_ebfb2e5d1adf_rename_link_card__
+PASS  cleanup removes only run-owned scripts
+PASS  cleanup restores original settings and confirms disk save
+PASS  cleanup chat __loom_verify_ebfb2e5d1adf_context__
+PASS  cleanup chat __loom_verify_ebfb2e5d1adf_char__
+PASS  cleanup chat __loom_verify_ebfb2e5d1adf_chat__
+PASS  cleanup chat __loom_verify_ebfb2e5d1adf_card_create__
+PASS  cleanup chat __loom_verify_ebfb2e5d1adf_rename_link_card__
+
+48/49 checks passed
+Failed checks:
+  - world-book manager probe (Timed out waiting for: entry fold closed)
