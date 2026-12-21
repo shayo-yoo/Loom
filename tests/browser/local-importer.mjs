@@ -334,10 +334,14 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         await idle('package install settles');
         return page(({ id, expectedVersion }) => {
             const state = window.Loom.getExtensionState(id);
+            const tools = document.querySelector('.loom-import-tools');
             const row = [...document.querySelectorAll('.loom-local-importer [data-package-id]')]
                 .find(element => element.dataset.packageId === id);
             return { state: state?.state ?? null, error: state?.error ?? null, row: row?.textContent ?? '',
-                expected: row?.textContent.includes(expectedVersion) ?? false };
+                expected: row?.textContent.includes(expectedVersion) ?? false,
+                sharedList: row?.closest('#loom_installer_list') === document.getElementById('loom_installer_list'),
+                commonActions: ['toggle', 'reload', 'remove'].every(action => Boolean(row?.querySelector(`[data-action="${action}"]`))),
+                batchActions: ['retry-failed', 'check-all'].every(action => Boolean(tools?.querySelector(`[data-action="${action}"]`))) };
         }, { id, expectedVersion });
     }
     async function call(id = A) {
@@ -509,7 +513,8 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         check('ZIP chooser follows the native input change chain', selected.length >= 6
             && selected.every(event => event.kind === 'zip' && event.trusted && event.count === 1), selected);
         const bInstalled = await install(B, '1.0.0');
-        check('explicit ZIP install activates the ordinary provider', bInstalled.state === 'active' && bInstalled.expected, bInstalled);
+        check('explicit ZIP install appears in the shared extension manager with common and batch actions', bInstalled.state === 'active'
+            && bInstalled.expected && bInstalled.sharedList && bInstalled.commonActions && bInstalled.batchActions, bInstalled);
         const provided = await call(B);
         check('relative cyclic modules and new URL asset execute through the public capability', provided.success
             && provided.data.value === 6 && provided.data.version === 1 && provided.data.asset === asset && provided.data.cycle, provided);

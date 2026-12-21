@@ -1,0 +1,22 @@
+{
+  "id": "TASK-20261221T142118416731Z-80e26e32",
+  "title": "统一本体扩展安装与离线包管理",
+  "goal": "将原生 URL/脚本扩展安装与离线包安装的重叠管理能力统一到 Loom 本体扩展管理器，保留离线包的预览、校验、持久化及回滚特性；同步接口和使用文档，完成相关验证。",
+  "tags": [
+    "UI,extensions,installer,architecture"
+  ],
+  "paths": [
+    "Loom UI",
+    "docs/guides/local-extension-import.md",
+    "docs/engineering-governance"
+  ],
+  "status": "done",
+  "created": "2026-12-21T14:21:18.418413+00:00",
+  "updated": "2026-12-21T16:31:27.247085+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "3346a5ca25958cc889aab236bd5a85fbfb7b0cb0962ccff2ae53d455dc785067",
+  "summary_sha256": null
+}

@@ -1,6 +1,7 @@
 # 主题导航
 
 | 主题/关键词 | 权威入口 | 最后核验 |
+| 0.51.0 统一扩展安装管理 / 离线包进入本体列表 | [本地包指南](../guides/local-extension-import.md)、[设计](decisions/ADR-20261222-012.md)、[变更](history/recent/CHG-20261222-076.md)、[任务](history/tasks/TASK-20261221T142118416731Z-80e26e32/journal.md) | 2026-12-22 |
 | 世界书 0.7.1 / 条目读取与启动卡顿修复 | [指南](../guides/world-book-manager.md)、[变更](history/recent/CHG-20261221-074.md)、[任务](history/tasks/TASK-20261221T122329012967Z-18023975/journal.md) | 2026-12-21 |
 | 世界书 0.7.0 / 启停折叠 / 自定义排序 / 正文替换 | [指南](../guides/world-book-manager.md)、[变更](history/recent/CHG-20261221-073.md)、[任务](history/tasks/TASK-20261221T114714312505Z-1fb79324/journal.md) | 2026-12-21 |
 |---|---|---|

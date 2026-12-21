@@ -127,7 +127,7 @@ async function savedRecord(files, { enabled = true } = {}) {
 }
 
 function harness({ saved = [], store = memoryStore(saved), probe = { events: [] }, materializeError = () => null,
-    rescan = async () => {}, onChange = () => {} } = {}) {
+    rescan = async () => {}, onChange = () => {}, isIdReserved = () => false } = {}) {
     const runtimes = [];
     const imports = [];
     const starts = [];
@@ -144,7 +144,7 @@ function harness({ saved = [], store = memoryStore(saved), probe = { events: [] 
             return core.startExtensions(options);
         },
     };
-    const manager = createPackageManager({ core: bridge, store, rescan, onChange,
+    const manager = createPackageManager({ core: bridge, store, rescan, onChange, isIdReserved,
         materialize(pkg, { plan }) {
             const error = materializeError(pkg);
             if (error) throw error;
@@ -279,7 +279,7 @@ test('installing a consumer before its dependency keeps a recoverable package in
     const consumer = f.idOf(consumerFiles);
     const h = harness({ probe: f.probe });
     await h.manager.ready;
-    assert.deepEqual(await h.manager.install(await h.manager.preview(consumerFiles)), { id: consumer, identical: false, pendingDependencies: true });
+    assert.deepEqual(await h.manager.install(await h.manager.preview(consumerFiles)), { id: consumer, identical: false, enabled: true, pendingDependencies: true });
     assert.equal(h.store.snapshot(consumer).id, consumer);
     assert.equal(core.getExtensionState(consumer).error.code, 'DEPENDENCY_MISSING');
     await h.manager.install(await h.manager.preview(providerFiles));
@@ -434,6 +434,18 @@ test('author conflicts and reserved IDs are refused without allocating a candida
     }
     assert.equal(h.runtimes.length, 1);
     await assertVersion(h.id, '1.0.0');
+});
+
+test('a persisted record from another source reserves an ID even when its runtime is disabled', async () => {
+    const f = fixture();
+    const files = f.files('reserved-by-url');
+    const id = f.idOf(files);
+    const h = harness({ isIdReserved: candidate => candidate === id });
+    await h.manager.ready;
+    await assert.rejects(h.manager.preview(files), withCode('ID_CONFLICT'));
+    assert.deepEqual(h.runtimes, []);
+    assert.deepEqual(h.store.snapshot(), []);
+    await h.manager.close();
 });
 
 test('a foreign registration blocks preview and a registration appearing after preview blocks commit', async () => {

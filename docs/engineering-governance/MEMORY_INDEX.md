@@ -5,6 +5,7 @@ Generated directory; facts belong in PROJECT_STATE.md / TOPICS.md.
 
 | ID | 状态 | 标题 | 入口 |
 |---|---|---|---|
+| TASK-20261221T142118416731Z-80e26e32 | done | 统一本体扩展安装与离线包管理 | [record](<history/tasks/TASK-20261221T142118416731Z-80e26e32/journal.md>) |
 | TASK-20261221T122329012967Z-18023975 | done | 修复世界书条目读取与酒馆加载循环 | [record](<history/tasks/TASK-20261221T122329012967Z-18023975/journal.md>) |
 | TASK-20261221T114714312505Z-1fb79324 | done | 世界书状态分组、排序与正文批量编辑 | [record](<history/tasks/TASK-20261221T114714312505Z-1fb79324/journal.md>) |
 | TASK-20261219T163647756818Z-e9bace7e | done | 世界书分组折叠空白修复 | [record](<history/tasks/TASK-20261219T163647756818Z-e9bace7e/journal.md>) |

@@ -1,3 +1,5 @@
+2026-12-22 · [TASK-20261221T142118416731Z-80e26e32](history/tasks/TASK-20261221T142118416731Z-80e26e32/journal.md) / [CHG-20261222-076](history/recent/CHG-20261222-076.md)，Loom 0.51.0：仓库内置、URL、离线包与脚本进入同一本体安装管理列表，共用状态、启停、重载和移除；包校验、账户存储和回滚由本地来源适配器保留，导入工具继续提供批量重试和 GitHub 全量检查。相关 Node 83/83；全量 Node 757/757；ST/Chrome 交互验收本轮未运行，见变更记录。
+
 2026-12-21 · 完成 [TASK-20261221T122329012967Z-18023975](history/tasks/TASK-20261221T122329012967Z-18023975/journal.md) / [CHG-20261221-074](history/recent/CHG-20261221-074.md)，world-book-manager 0.7.1。修复条目读取包装层和折叠栏重绘循环；Node全量778/778、真实ST/Chrome回归99/99。未提交推送。
 
 # Project State

@@ -14,7 +14,7 @@ function issue(message, code = 'LOCAL_IMPORT_FAILED') { return Object.assign(new
 const sameIdentity = (a, b) => a.id === b.id && (a.author ?? null) === (b.author ?? null);
 
 /** Independent source owner: never puts temporary blob URLs in the URL installer. */
-export function createPackageManager({ core, store, rescan = async () => {}, onChange = () => {}, materialize = materializePackage, analyze = analyzePackage, fingerprint = fingerprintPackage }) {
+export function createPackageManager({ core, store, rescan = async () => {}, onChange = () => {}, isIdReserved = () => false, materialize = materializePackage, analyze = analyzePackage, fingerprint = fingerprintPackage }) {
     let closed = false;
     let tail = Promise.resolve();
     let restoring = true;
@@ -44,6 +44,7 @@ export function createPackageManager({ core, store, rescan = async () => {}, onC
     function foreign(id) { const registered = state(id); return registered && !owns(attempts.get(id) ?? { id, runtime: { entry: Symbol() } }); }
     function checkConflict(manifest, old) {
         if (manifest.id === 'local-importer' || manifest.id === 'loom-core' || manifest.id === 'loom-ui' || manifest.id === 'loom-host') throw issue('该 ID 为 Loom 保留，请修改扩展 ID。', 'ID_CONFLICT');
+        if (isIdReserved(manifest.id)) throw issue('该 ID 已被另一个安装来源占用，请修改扩展 ID。', 'ID_CONFLICT');
         if (old && !sameIdentity(old.manifest, manifest)) throw issue('相同 ID 属于另一作者，不能覆盖已有包。', 'IDENTITY_CONFLICT');
         if (foreign(manifest.id)) throw issue('该 ID 已由其他安装来源注册，不能覆盖。', 'ID_CONFLICT');
     }
@@ -131,8 +132,10 @@ export function createPackageManager({ core, store, rescan = async () => {}, onC
                 const runtime = enabled && owns(attempts.get(id)) ? state(id) : null;
                 return {
                     id, name: manifest.name, version: manifest.version, author: manifest.author ?? null,
+                    entry: manifest.entry, permissions: manifest.permissions, dependencies: manifest.dependencies,
                     enabled, contentHash, byteLength, fileCount: record.files.length, github: sourceOf(record.github),
                     state: runtime?.state ?? (enabled ? 'unavailable' : 'disabled'),
+                    missingDependencies: runtime?.missingDependencies ?? [],
                     errorCode: runtime?.error?.code ?? null,
                     error: enabled ? errors.get(id) ?? runtime?.error?.message ?? null : null,
                 };
@@ -154,7 +157,7 @@ export function createPackageManager({ core, store, rescan = async () => {}, onC
                 action = github && !sameSource(previousGitHub, github) ? 'track' : 'identical';
             }
             return Object.freeze({ ...prepared, action, github, previousGitHub,
-                previousHash: old?.contentHash, previousVersion: old?.manifest.version ?? null });
+                previousHash: old?.contentHash, previousVersion: old?.manifest.version ?? null, previousEnabled: old?.enabled ?? null });
         },
         install(preview) {
             return queue(async () => {
@@ -185,7 +188,7 @@ export function createPackageManager({ core, store, rescan = async () => {}, onC
                     const failure = started.failed.find(item => item.id === record.id);
                     if (failure && failure.error?.code !== 'DEPENDENCY_MISSING') throw issue(failure.error?.message ?? '扩展激活失败。', failure.error?.code);
                     await notifyInstaller();
-                    return { id: record.id, identical: false, pendingDependencies: failure?.error?.code === 'DEPENDENCY_MISSING' };
+                    return { id: record.id, identical: false, enabled: record.enabled, pendingDependencies: failure?.error?.code === 'DEPENDENCY_MISSING' };
                 } catch (error) {
                     drop(attempts.get(record.id));
                     if (committed && !closed) {

@@ -8,6 +8,10 @@ import {
     normalizeScriptRecords,
     normalizeUserSource,
     rememberInstalled,
+    listInstallationProviders,
+    notifyInstallationProviderChanged,
+    registerInstallationProvider,
+    subscribeInstallationProviders,
     resolveEntryUrl,
     scriptIdFor,
     scriptSlug,
@@ -150,4 +154,27 @@ test('describes installed entries with runtime state, including failures', () =>
     ]);
     assert.equal(describeInstalled(installed, []).find(entry => entry.id === 'gone').state, 'missing',
         'a recorded id with no runtime state is reported rather than hidden');
+});
+
+test('installation providers expose stable identities and notify the shared manager on lifecycle changes', t => {
+    const changes = [];
+    const unsubscribe = subscribeInstallationProviders(id => changes.push(id));
+    const entry = { id: 'local-test', name: 'Local test', enabled: true };
+    const provider = { id: 'provider-test', label: 'Test package', list: () => [entry],
+        setEnabled() {}, reload() {}, remove() {} };
+    const unregister = registerInstallationProvider(provider);
+    t.after(() => { unregister(); unsubscribe(); });
+    assert.deepEqual(listInstallationProviders(), [provider]);
+    assert.deepEqual(changes, ['provider-test']);
+    assert.equal(notifyInstallationProviderChanged('provider-test'), true);
+    assert.deepEqual(changes, ['provider-test', 'provider-test']);
+    assert.equal(unregister(), true);
+    assert.equal(unregister(), false);
+    assert.deepEqual(listInstallationProviders(), []);
+    assert.deepEqual(changes, ['provider-test', 'provider-test', 'provider-test']);
+});
+
+test('installation providers reject missing or unstable extension identities', () => {
+    assert.throws(() => registerInstallationProvider({ id: 'invalid-provider', label: 'Invalid', list: () => [{ name: 'No id' }],
+        setEnabled() {}, reload() {}, remove() {} }), /stable non-empty id/);
 });

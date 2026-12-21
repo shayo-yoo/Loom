@@ -1,3 +1,9 @@
+## 2026-12-22 / 0.51.0 统一扩展安装与管理
+
+[ADR-20261222-012](decisions/ADR-20261222-012.md) 将仓库内置、模块 URL、离线包和脚本呈现为 Loom UI 同一扩展管理列表。列表复用状态展示和启用/停用、重新加载、移除操作；脚本编辑和本地包 GitHub 查更/更新预览作为对应行的专属操作，安装统计、批量重试与全量 GitHub 检查由同区导入工具保留。内部 installation-provider registry 只负责把来源清单和生命周期操作接入 UI，不成为扩展作者 API。
+
+来源仍各自拥有格式与持久化：URL/bundled 记录沿用 loom-ui state 和 extensions/index.json；ZIP/目录/GitHub 包继续通过本地管理器校验字节、保存账户隔离的 IndexedDB、持有 Web Lock 并在更新失败时回滚。对本地包预览 ID 时会检查所有其它已安装来源，避免同 ID 被禁用的 URL 包或 bundled 包发生覆盖。无存储迁移；Core/Host 行为和权限契约不变，Core 仅同步版本元数据。验证记录见 [CHG-20261222-076](history/recent/CHG-20261222-076.md)。
+
 ## 2026-12-17 / 0.50.0 安装管理内置
 
 [ADR-20261217-011](decisions/ADR-20261217-011.md) 替代早期 local-importer 普通扩展的模块归属决定。代码迁入 Loom UI/local-importer，loom-ui 在 bundled/URL/脚本加载完成后启动，组件、槽和会话由 UI owner 清理；不再从扩展索引加载，不受旧 local-importer 停用偏好影响。原账户分库/锁/状态、预览和更新回退语义不变，Core/Host 不增加安装业务。

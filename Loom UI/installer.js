@@ -162,3 +162,51 @@ export function normalizeScriptRecords(records) {
         .filter(record => record && typeof record.id === 'string' && typeof record.source === 'string')
         .map(record => ({ ...record, enabled: record.enabled !== false }));
 }
+
+// Installation sources keep their own persistence and lifecycle semantics, but
+// the Loom UI presents every source through one manager. This small registry is
+// internal to Loom UI modules; it is not an extension-facing install API.
+const installationProviders = new Map();
+const installationListeners = new Set();
+
+function notifyInstallationListeners(providerId) {
+    for (const listener of installationListeners) {
+        try { listener(providerId); } catch { /* A view refresh cannot break an installer. */ }
+    }
+}
+
+export function registerInstallationProvider(provider) {
+    if (!provider || typeof provider.id !== 'string' || !provider.id.trim()
+        || typeof provider.label !== 'string' || typeof provider.list !== 'function'
+        || typeof provider.setEnabled !== 'function' || typeof provider.reload !== 'function'
+        || typeof provider.remove !== 'function') {
+        throw new TypeError('An installation provider needs an id, label, list, setEnabled, reload, and remove.');
+    }
+    const entries = provider.list();
+    if (!Array.isArray(entries) || entries.some(entry => !entry || typeof entry.id !== 'string' || !entry.id.trim())) {
+        throw new TypeError('Every installation provider entry needs a stable non-empty id.');
+    }
+    if (installationProviders.has(provider.id)) throw new Error(`Installation provider already registered: ${provider.id}`);
+    installationProviders.set(provider.id, provider);
+    notifyInstallationListeners(provider.id);
+    return () => {
+        if (installationProviders.get(provider.id) !== provider) return false;
+        installationProviders.delete(provider.id);
+        notifyInstallationListeners(provider.id);
+        return true;
+    };
+}
+
+export function listInstallationProviders() { return [...installationProviders.values()]; }
+
+export function notifyInstallationProviderChanged(providerId) {
+    if (!installationProviders.has(providerId)) return false;
+    notifyInstallationListeners(providerId);
+    return true;
+}
+
+export function subscribeInstallationProviders(listener) {
+    if (typeof listener !== 'function') throw new TypeError('An installation provider listener must be a function.');
+    installationListeners.add(listener);
+    return () => installationListeners.delete(listener);
+}

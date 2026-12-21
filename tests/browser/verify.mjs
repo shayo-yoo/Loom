@@ -1787,7 +1787,7 @@ async function probePanelSections(cdp) {
         "execute: input => input.value.toLowerCase() + '?',",
     );
     const edited = await cdp.evaluate(`const id = await window.LoomUI.saveScript(${JSON.stringify(fixtureName('edit_script'))}, ${JSON.stringify(SCRIPT_SOURCE)});
-        const loadRow = () => [...document.querySelectorAll('#loom_scripts_list .loom_install_row')]
+        const loadRow = () => [...document.querySelectorAll('#loom_installer_list .loom_install_row')]
             .find(row => row.textContent.includes(id));
         const button = label => [...(loadRow()?.querySelectorAll('button') ?? [])].find(item => item.textContent === label);
         button('编辑')?.click();
@@ -1805,7 +1805,7 @@ async function probePanelSections(cdp) {
             saveLabel, call,
             count: (window.LoomUI.listScripts() ?? []).filter(script => script.name === ${JSON.stringify(fixtureName('edit_script'))}).length,
         };`);
-    assertThat('editing a script loads its source into the form',
+    assertThat('saved script appears in the shared extension manager and can be edited there',
         edited.filledMatches === true && edited.saveLabel === '保存修改', JSON.stringify(edited));
     assertThat('saving the edit replaces the running script',
         edited.call.success === true && edited.call.data === 'mixed?' && edited.count === 1,

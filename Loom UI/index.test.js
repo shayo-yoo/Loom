@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { installDomFixture } from './dom-fixture.js';
+import { registerInstallationProvider } from './installer.js';
 
 const WRITE_PERMISSION = 'host.settings.write';
 const TEMP_PREFIX = 'loom-ui-retention-';
@@ -259,6 +260,30 @@ describe('UI facade with real Core and Host persistence', { concurrency: false }
             'exportCompositeComponent', 'importCompositeComponent']) assert.equal(typeof ui[method], 'function', method);
     });
 
+    test('local package entries join the shared installer list and use its lifecycle actions', async () => {
+        const id = 'ui-local-provider-row';
+        const calls = [];
+        let enabled = true;
+        const entry = { id, name: 'Local package row', version: '2.0.0', enabled, state: 'active',
+            fileCount: 3, contentHash: 'sha256:example', permissions: ['host.chat.read'], dependencies: [] };
+        const unregister = registerInstallationProvider({
+            id: 'local-package-test', label: '离线包', list: () => [{ ...entry, enabled }],
+            setEnabled: async (target, value) => { calls.push(['toggle', target, value]); enabled = value; },
+            reload: async target => { calls.push(['reload', target]); },
+            remove: async target => { calls.push(['remove', target]); },
+        });
+        try {
+            const row = ui.getInstalledExtensions().find(item => item.id === id);
+            assert.equal(row.providerId, 'local-package-test');
+            assert.equal(row.fileCount, 3);
+            assert.equal(row.contentHash, 'sha256:example');
+            await ui.setExtensionEnabled(id, false);
+            await ui.reloadExtension(id);
+            await ui.uninstallExtension(id);
+            assert.deepEqual(calls, [['toggle', id, false], ['reload', id], ['remove', id]]);
+        } finally { unregister(); }
+    });
+
     test('public UI directories omit local live metadata and return detached JSON data', async () => {
         const id = 'ui-public-catalog';
         managedIds.add(id);
@@ -431,6 +456,23 @@ describe('UI facade with real Core and Host persistence', { concurrency: false }
         // fingerprint-bound authorization or revoke approvals when source changes.
         await assertActive(id, 4, saved);
         assert.equal(runtime.getState('loom-ui', 'scripts').find(script => script.id === id).source, changedSource);
+    });
+
+    test('saved scripts appear in the shared installed list and use its lifecycle actions', async () => {
+        const id = await ui.saveScript('Shared script row', moduleSource());
+        const row = ui.getInstalledExtensions().find(extension => extension.id === id);
+        assert.equal(row.providerId, 'loom-script');
+        assert.equal(row.originLabel, '脚本');
+        assert.equal(row.enabled, true);
+        assert.equal(row.state, 'active');
+
+        assert.equal(await ui.setExtensionEnabled(id, false), false);
+        assert.equal(ui.getInstalledExtensions().find(extension => extension.id === id).enabled, false);
+        await ui.reloadExtension(id);
+        assert.equal(runtime.getExtensionState(id).state, 'active');
+        assert.equal(await ui.uninstallExtension(id), id);
+        assert.equal(ui.getInstalledExtensions().some(extension => extension.id === id), false);
+        assert.equal(ui.listScripts().some(script => script.id === id), false);
     });
 
     test('deleting a disabled script clears retained data even though its runtime ID is unknown', async () => {

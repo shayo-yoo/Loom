@@ -35,7 +35,7 @@ export default {
 };
 ```
 
-仓库内 bundled 包执行 npm run extensions:index；独立模块可用 LoomUI.installExtension(url)，无需更新索引或 Core。本地 ZIP/目录由 Loom UI 内置安装管理模块管理，清单 entry 可为 .js/.mjs，包中使用相对 ESM、@loom/core 或 globalThis.Loom；不支持计算式 import、裸 npm/Node require。字面量资源使用 new URL('./资源', import.meta.url)，完整限制见 [本地包指南](local-extension-import.md)。本地包字节仅保存于当前浏览器/origin/酒馆账户的 IndexedDB，不等于宿主实体文件；不要把临时 blob URL 交给 URL 安装器。钩子必须同步，不返回 Promise；模块工厂可异步。激活时仅申请权限，不等待批准；抛错进入 failed 并释放该代次资源/恢复可克隆数据，不能回滚已提交的宿主副作用。
+仓库内 bundled 包执行 npm run extensions:index；独立模块可用 LoomUI.installExtension(url)，无需更新索引或 Core。仓库内置、URL、本地 ZIP/目录包和已保存脚本会出现在 Loom 本体同一个“安装与扩展”管理列表，并共用启停、重载和移除操作；脚本仍可在编辑器创建/修改，本地包仍由 UI 内部适配器负责字节校验与 IndexedDB 账户隔离。清单 entry 可为 .js/.mjs，包中使用相对 ESM、@loom/core 或 globalThis.Loom；不支持计算式 import、裸 npm/Node require。字面量资源使用 new URL('./资源', import.meta.url)，完整限制见 [本地包指南](local-extension-import.md)。本地包字节仅保存于当前浏览器/origin/酒馆账户的 IndexedDB，不等于宿主实体文件；不要把临时 blob URL 交给 URL 安装器。钩子必须同步，不返回 Promise；模块工厂可异步。激活时仅申请权限，不等待批准；抛错进入 failed 并释放该代次资源/恢复可克隆数据，不能回滚已提交的宿主副作用。
 
 ## 2. 注册能力（对外接口）
 
@@ -225,7 +225,7 @@ core:capability:completed 仅已进入 handler 的调用结束后发 metadata，
 
 ## 8. 脚本（不建目录）
 
-面板「脚本」区粘贴即可，或：
+面板「脚本」区粘贴即可，保存后的脚本在「安装与扩展」列表统一启停、重载、移除；点列表里的「编辑」回到脚本编辑区。也可以通过 API 管理：
 
 ```js
 await globalThis.LoomUI.saveScript('名字', 'export default { activate({ id }) { /* … */ } };');

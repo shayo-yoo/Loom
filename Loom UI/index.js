@@ -71,6 +71,9 @@ import {
     normalizeScriptRecords,
     normalizeUserSource,
     rememberInstalled,
+    listInstallationProviders,
+    registerInstallationProvider,
+    subscribeInstallationProviders,
     scriptIdFor,
     scriptSlug,
 } from './installer.js';
@@ -114,6 +117,7 @@ const EXTERNAL_CONSENT_ID = 'loom_external_consent';
 const SECTION_DEFAULTS = Object.freeze({ installer: true, scripts: true });
 const bundledSources = [];
 const installProblems = [];
+const installationProviderProblems = new Map();
 let installedEntries = [];
 let disabledIds = [];
 let scripts = [];
@@ -145,6 +149,8 @@ function installBuiltinComponents() {
 
 let installerBooted = false;
 let installerReady = false;
+let unsubscribeInstallationProviders = null;
+let unregisterScriptProvider = null;
 
 function readInstalledEntries() {
     const stored = runtime?.getState?.(EXTENSION_ID, INSTALL_STATE_KEY);
@@ -189,6 +195,68 @@ function allSources() {
 
 function findSource(identity) {
     return allSources().find(source => source.id === identity || source.entry === identity) ?? null;
+}
+
+function installationSnapshots() {
+    const providers = listInstallationProviders();
+    const active = new Set(providers.map(provider => provider.id));
+    for (const id of installationProviderProblems.keys()) if (!active.has(id)) installationProviderProblems.delete(id);
+    return providers.map(provider => {
+        try {
+            const entries = provider.list();
+            installationProviderProblems.delete(provider.id);
+            return { provider, entries };
+        } catch (error) {
+            installationProviderProblems.set(provider.id, provider.label + '：' + (error?.message ?? String(error)));
+            return { provider, entries: [] };
+        }
+    });
+}
+function findInstallationProvider(identity, providerId) {
+    for (const { provider, entries } of installationSnapshots()) {
+        if (providerId && provider.id !== providerId) continue;
+        if (entries.some(entry => entry.id === identity || entry.entry === identity)) return provider;
+    }
+    return null;
+}
+
+function createScriptInstallationProvider() {
+    return {
+        id: 'loom-script', label: '脚本',
+        list: () => scripts.map(script => {
+            const state = runtime?.getExtensionState?.(script.id);
+            return { id: script.id, name: script.name, version: '0.0.0', enabled: script.enabled !== false,
+                state: state?.state ?? 'missing', permissions: [], dependencies: [], canEdit: true, originLabel: '脚本' };
+        }),
+        setEnabled: (id, enabled) => setScriptEnabled(id, enabled),
+        reload: id => setScriptEnabled(id, true),
+        remove: id => deleteScript(id),
+        edit: id => beginScriptEdit(id),
+    };
+}
+
+function installedRows(snapshots = installationSnapshots()) {
+    const sources = allSources();
+    const states = sources.map(source => (source.id ? runtime?.getExtensionState?.(source.id) : null)).filter(Boolean);
+    const rows = describeInstalled(sources, states);
+    for (const { provider, entries } of snapshots) {
+        for (const entry of entries) {
+            const state = runtime?.getExtensionState?.(entry.id);
+            rows.push({
+                id: entry.id, entry: entry.entry ?? `provider:${provider.id}:${entry.id}`, bundled: false,
+                providerId: provider.id, originLabel: provider.label,
+                name: entry.name ?? entry.id, version: entry.version ?? '', author: entry.author ?? '',
+                permissions: Array.isArray(entry.permissions) ? entry.permissions : [],
+                dependencies: Array.isArray(entry.dependencies) ? entry.dependencies : [],
+                enabled: entry.enabled !== false, state: entry.state ?? state?.state ?? 'missing',
+                missingDependencies: entry.missingDependencies ?? state?.missingDependencies ?? [],
+                error: entry.error ?? state?.error?.message ?? '', errorCode: entry.errorCode ?? state?.error?.code ?? null,
+                contentHash: entry.contentHash ?? null, byteLength: entry.byteLength ?? null,
+                fileCount: entry.fileCount ?? null, github: entry.github ?? null,
+            });
+        }
+    }
+    return rows;
 }
 
 function isDisabled(identity) {
@@ -347,7 +415,9 @@ async function bootExtensions() {
     }
     startImported(loaded);
     installerReady = true;
-    startInstallationManager();
+    startInstallationManager({
+        getToolsTarget: () => document.getElementById(INSTALLER_SECTION_ID + '_local_tools'),
+    });
     renderInstaller();
     renderScripts();
     renderExtensionStates();
@@ -366,7 +436,14 @@ function refreshedSource(source) {
 }
 
 /** Enable or disable an installed package without touching its files. */
-async function setExtensionEnabled(identity, enabled) {
+async function setExtensionEnabled(identity, enabled, providerId = null) {
+    const provider = findInstallationProvider(identity, providerId);
+    if (provider) {
+        await provider.setEnabled(identity, enabled);
+        renderInstaller();
+        renderExtensionStates();
+        return Boolean(enabled);
+    }
     const source = findSource(identity);
     if (!source) throw new Error(`未找到扩展：${identity}`);
     const state = source.id ? runtime?.getExtensionState?.(source.id) : null;
@@ -397,7 +474,14 @@ async function setExtensionEnabled(identity, enabled) {
  * manual installs: editing a module file and reloading actually picks up the new
  * code instead of the module the page already holds.
  */
-async function reloadExtension(identity) {
+async function reloadExtension(identity, providerId = null) {
+    const provider = findInstallationProvider(identity, providerId);
+    if (provider) {
+        const result = await provider.reload(identity);
+        renderInstaller();
+        renderExtensionStates();
+        return result;
+    }
     const source = findSource(identity);
     if (!source) throw new Error(`未找到扩展：${identity}`);
     if (source.id) runtime?.unloadExtension?.(source.id, { preserveData: true });
@@ -470,7 +554,14 @@ async function installExtension(url) {
     return source.entry;
 }
 
-async function uninstallExtension(target) {
+async function uninstallExtension(target, providerId = null) {
+    const provider = findInstallationProvider(target, providerId);
+    if (provider) {
+        const result = await provider.remove(target);
+        renderInstaller();
+        renderExtensionStates();
+        return result;
+    }
     const entry = installedEntries.find(item => item.id === target || item.entry === target);
     if (!entry) throw new Error(`未找到已安装扩展：${target}`);
     if (entry.id) runtime?.unloadExtension?.(entry.id);
@@ -495,7 +586,12 @@ function slugFor(name) {
 }
 
 function nextScriptId(name) {
-    const occupied = [...scripts.map(script => script.id), ...runtime.listExtensions().map(extension => extension.id)];
+    const occupied = [
+        ...scripts.map(script => script.id),
+        ...runtime.listExtensions().map(extension => extension.id),
+        ...allSources().map(source => source.id).filter(Boolean),
+        ...installationSnapshots().flatMap(({ entries }) => entries.map(entry => entry.id)),
+    ];
     return scriptIdFor(name, occupied);
 }
 
@@ -604,6 +700,7 @@ async function setScriptEnabledNow(id, enabled) {
     persistScripts(list);
     if (next.enabled) startImported([]);
     renderScripts();
+    renderInstaller();
     renderExtensionStates();
     return Boolean(enabled);
 }
@@ -638,6 +735,7 @@ async function updateScriptNow(id, source) {
     persistScripts(list);
     if (next.enabled !== false) startImported([]);
     renderScripts();
+    renderInstaller();
     renderExtensionStates();
     return id;
 }
@@ -646,6 +744,11 @@ async function deleteScriptNow(id) {
     if (!scripts.some(script => script.id === id)) throw new Error(`未找到脚本：${id}`);
     runtime?.unloadExtension?.(id);
     persistScripts(scripts.filter(script => script.id !== id));
+    if (editingScriptId === id) {
+        editingScriptId = null;
+        const saveButton = document.getElementById(`${SCRIPT_SECTION_ID}_save`);
+        if (saveButton) saveButton.textContent = '保存并运行';
+    }
     renderScripts();
     renderInstaller();
     return id;
@@ -655,26 +758,26 @@ function renderScripts() {
     const list = document.getElementById(`${SCRIPT_SECTION_ID}_list`);
     if (!list) return;
     list.innerHTML = scripts.length === 0
-        ? '<p class="loom_hint">还没有脚本。写一个小模块即可，不必建扩展目录。</p>'
-        : scripts.map(script => {
-            const state = runtime?.getExtensionState?.(script.id);
-            const missing = state?.missingDependencies ?? [];
-            const status = script.enabled === false ? '已停用'
-                : (state?.state === 'active' && missing.length ? '已激活（依赖异常）' : (state?.state ?? '未运行'));
-            const error = [state?.error?.message, missing.length ? '依赖不可用：' + missing.join('、') : ''].filter(Boolean).join('；');
-            return `
-                <div class="loom_install_row">
-                    <div class="loom_install_main">
-                        <strong>${escapeHtml(script.name)}</strong>
-                        <span class="loom_hint">${escapeHtml(script.id)} · ${escapeHtml(status)}</span>
-                        ${error ? `<span class="loom_install_error">${escapeHtml(error)}</span>` : ''}
-                    </div>
-                    <button type="button" class="menu_button" data-script-toggle="${escapeHtml(script.id)}" data-enabled="${script.enabled !== false}">${script.enabled === false ? '启用' : '停用'}</button>
-                    <button type="button" class="menu_button" data-script-edit="${escapeHtml(script.id)}">编辑</button>
-                    <button type="button" class="menu_button" data-script-run="${escapeHtml(script.id)}">重新运行</button>
-                    <button type="button" class="menu_button" data-script-delete="${escapeHtml(script.id)}">删除</button>
-                </div>`;
-        }).join('');
+        ? '<p class="loom_hint">尚无脚本。保存后会出现在上方“安装与扩展”列表中统一管理。</p>'
+        : `<p class="loom_hint">已保存 ${scripts.length} 个脚本；请在上方“安装与扩展”列表中统一启停、重新加载、编辑或移除。</p>`;
+}
+
+function beginScriptEdit(id) {
+    const record = scripts.find(script => script.id === id);
+    const section = document.getElementById(SCRIPT_SECTION_ID);
+    if (!record || !section) return false;
+    editingScriptId = record.id;
+    const nameField = section.querySelector(`#${SCRIPT_SECTION_ID}_name`);
+    const sourceField = section.querySelector(`#${SCRIPT_SECTION_ID}_source`);
+    const saveButton = section.querySelector(`#${SCRIPT_SECTION_ID}_save`);
+    const status = section.querySelector(`#${SCRIPT_SECTION_ID}_status`);
+    if (nameField) nameField.value = record.name;
+    if (sourceField) sourceField.value = record.source;
+    if (saveButton) saveButton.textContent = '保存修改';
+    if (status) status.textContent = `正在编辑 ${record.id}`;
+    section.open = true;
+    section.scrollIntoView?.({ block: 'nearest' });
+    return true;
 }
 
 function renderInstaller() {
@@ -682,33 +785,38 @@ function renderInstaller() {
     const problems = document.getElementById(`${INSTALLER_SECTION_ID}_problems`);
     if (!list) return;
 
-    const sources = allSources();
-    const states = sources.map(source => (source.id ? runtime?.getExtensionState?.(source.id) : null)).filter(Boolean);
-    const rows = describeInstalled(sources, states);
+    const snapshots = installationSnapshots();
+    const rows = installedRows(snapshots);
+    const states = new Map((runtime?.listExtensionStates?.() ?? []).map(state => [state.id, state]));
 
     list.innerHTML = rows.length === 0
         ? '<p class="loom_hint">还没有扩展。把扩展目录放进 extensions/ 并运行 npm run extensions:index，或粘贴模块地址手动安装。</p>'
         : rows.map(row => {
-            const disabled = isDisabled(row.id);
-            const missing = states.find(state => state.id === row.id)?.missingDependencies ?? [];
-            const detail = [
+            const disabled = row.providerId ? !row.enabled : isDisabled(row.id);
+            const missing = row.missingDependencies?.length ? row.missingDependencies : (states.get(row.id)?.missingDependencies ?? []);
+            let detail = [
                 row.author ? `作者：${row.author}` : '',
                 row.version ? `v${row.version}` : '',
-                row.bundled ? '内置' : '手动安装',
+                row.originLabel ?? (row.bundled ? '内置' : '模块地址'),
                 disabled ? '已停用' : (row.state === 'active' && missing.length ? '已激活（依赖异常）' : row.state),
                 missing.length ? '依赖不可用：' + missing.join('、') : '',
                 row.permissions.length ? `权限：${row.permissions.join('、')}` : '',
                 row.dependencies.length ? `依赖：${row.dependencies.join('、')}` : '',
             ].filter(Boolean).join(' · ');
+            if (Number.isFinite(row.fileCount)) detail += (detail ? ' · ' : '') + row.fileCount + ' 个文件 · ' + row.contentHash;
+            if (row.github) detail += (detail ? ' · ' : '') + 'GitHub：' + row.github.repo + ' @ ' + row.github.sha;
+            if (row.githubCheck?.error) detail += (detail ? ' · ' : '') + 'GitHub 检查失败：' + row.githubCheck.error;
+            else if (row.githubCheck?.head) detail += (detail ? ' · ' : '') + (row.githubCheck.head.sha === row.github?.sha ? 'GitHub 已是最新提交' : 'GitHub 有可用更新');
+            const providerAttr = row.providerId ? ` data-loom-provider="${escapeHtml(row.providerId)}"` : '';
             const toggle = row.id
-                ? `<button type="button" class="menu_button" data-loom-toggle="${escapeHtml(row.id)}" data-enabled="${!disabled}">${disabled ? '启用' : '停用'}</button>`
+                ? `<button type="button" class="menu_button" data-loom-toggle="${escapeHtml(row.id)}"${providerAttr} data-enabled="${!disabled}">${disabled ? '启用' : '停用'}</button>`
                 : '';
             const reload = row.id
-                ? `<button type="button" class="menu_button" data-loom-reload="${escapeHtml(row.id)}">重新加载</button>`
+                ? `<button type="button" class="menu_button" data-loom-reload="${escapeHtml(row.id)}"${providerAttr}>重新加载</button>`
                 : '';
             const remove = row.bundled
                 ? ''
-                : `<button type="button" class="menu_button" data-loom-uninstall="${escapeHtml(row.id || row.entry)}">移除</button>`;
+                : `<button type="button" class="menu_button" data-loom-uninstall="${escapeHtml(row.id || row.entry)}"${providerAttr}>移除</button>`;
             return `
                 <div class="loom_install_row">
                     <div class="loom_install_main">
@@ -719,11 +827,58 @@ function renderInstaller() {
                     ${toggle}${reload}${remove}
                 </div>`;
         }).join('');
+    const providerRows = new Map();
+    for (const snapshot of snapshots) for (const entry of snapshot.entries) {
+        providerRows.set(snapshot.provider.id + ':' + entry.id, { provider: snapshot.provider, entry });
+    }
+    for (const button of list.querySelectorAll('[data-loom-toggle]')) button.dataset.action = 'toggle';
+    for (const button of list.querySelectorAll('[data-loom-reload]')) button.dataset.action = 'reload';
+    for (const button of list.querySelectorAll('[data-loom-uninstall]')) button.dataset.action = 'remove';
+    for (const { provider, entry } of providerRows.values()) {
+        const toggle = [...list.querySelectorAll('[data-loom-toggle]')].find(button => button.dataset.loomToggle === entry.id);
+        const row = toggle?.closest('.loom_install_row');
+        if (row) {
+            row.dataset.packageId = entry.id; row.dataset.providerId = provider.id;
+            if (entry.github && typeof provider.checkUpdate === 'function') {
+                const check = document.createElement('button');
+                check.type = 'button'; check.className = 'menu_button'; check.dataset.action = 'check-update';
+                check.dataset.loomCheckUpdate = entry.id; check.dataset.loomProvider = provider.id;
+                check.textContent = entry.githubCheck?.error ? '重试 GitHub 检查' : '检查 GitHub 更新';
+                check.addEventListener('click', async () => {
+                    check.disabled = true;
+                    try { await provider.checkUpdate(entry.id); }
+                    catch { /* The provider stores and renders the actionable error. */ }
+                    renderInstaller();
+                });
+                row.append(check);
+                if (entry.githubCheck?.head && entry.githubCheck.head.sha !== entry.github.sha
+                    && typeof provider.previewUpdate === 'function') {
+                    const previewUpdate = document.createElement('button');
+                    previewUpdate.type = 'button'; previewUpdate.className = 'menu_button';
+                    previewUpdate.dataset.action = 'preview-update'; previewUpdate.dataset.loomPreviewUpdate = entry.id;
+                    previewUpdate.dataset.loomProvider = provider.id; previewUpdate.textContent = '预览更新';
+                    previewUpdate.addEventListener('click', async () => {
+                        previewUpdate.disabled = true;
+                        try { await provider.previewUpdate(entry.id); }
+                        catch (error) { installProblems.push(error.message || String(error)); renderInstaller(); }
+                    });
+                    row.append(previewUpdate);
+                }
+            }
+            if (entry.canEdit && typeof provider.edit === 'function') {
+                const edit = document.createElement('button');
+                edit.type = 'button'; edit.className = 'menu_button'; edit.dataset.action = 'edit';
+                edit.dataset.loomEdit = entry.id; edit.dataset.loomProvider = provider.id; edit.textContent = '编辑';
+                row.append(edit);
+            }
+        }
+    }
 
     if (problems) {
-        problems.innerHTML = installProblems.length === 0
+        const problemsList = [...installProblems, ...installationProviderProblems.values()];
+        problems.innerHTML = problemsList.length === 0
             ? ''
-            : `<p class="loom_hint">安装问题：</p>${installProblems.map(problem => `<p class="loom_install_error">${escapeHtml(problem)}</p>`).join('')}`;
+            : `<p class="loom_hint">安装问题：</p>${problemsList.map(problem => `<p class="loom_install_error">${escapeHtml(problem)}</p>`).join('')}`;
     }
 }
 
@@ -748,7 +903,7 @@ function mountInstallerSection() {
     if (!content) return;
 
     const section = document.createElement('details');
-    section.className = 'loom_section';
+    section.className = 'loom_section loom-local-importer';
     section.dataset.section = 'installer';
     section.id = INSTALLER_SECTION_ID;
     section.innerHTML = `
@@ -757,7 +912,8 @@ function mountInstallerSection() {
             <input type="text" id="${INSTALLER_SECTION_ID}_url" placeholder="模块地址，例如 extensions/hello-loom/index.js" />
             <button type="button" class="menu_button" id="${INSTALLER_SECTION_ID}_button">安装</button>
         </div>
-        <p class="loom_hint">内置扩展随 Loom 加载；手动安装的模块记在本扩展状态里，刷新后自动恢复。</p>
+        <p class="loom_hint">仓库内置、模块 URL、离线包和脚本统一显示在此列表中；每种来源保留适合自己的安装与存储方式。</p>
+        <div id="loom_installer_local_tools"></div>
         <div id="${INSTALLER_SECTION_ID}_list"></div>
         <div id="${INSTALLER_SECTION_ID}_problems"></div>
     `;
@@ -803,16 +959,20 @@ function mountInstallerSection() {
         const uninstall = event.target.closest('[data-loom-uninstall]');
         const toggle = event.target.closest('[data-loom-toggle]');
         const reload = event.target.closest('[data-loom-reload]');
+        const edit = event.target.closest('[data-loom-edit]');
         try {
             if (uninstall) {
                 uninstall.disabled = true;
-                await uninstallExtension(uninstall.dataset.loomUninstall);
+                await uninstallExtension(uninstall.dataset.loomUninstall, uninstall.dataset.loomProvider || null);
             } else if (toggle) {
                 toggle.disabled = true;
-                await setExtensionEnabled(toggle.dataset.loomToggle, toggle.dataset.enabled !== 'true');
+                await setExtensionEnabled(toggle.dataset.loomToggle, toggle.dataset.enabled !== 'true', toggle.dataset.loomProvider || null);
             } else if (reload) {
                 reload.disabled = true;
-                await reloadExtension(reload.dataset.loomReload);
+                await reloadExtension(reload.dataset.loomReload, reload.dataset.loomProvider || null);
+            } else if (edit) {
+                const provider = findInstallationProvider(edit.dataset.loomEdit, edit.dataset.loomProvider || null);
+                provider?.edit?.(edit.dataset.loomEdit);
             }
         } catch (error) {
             installProblems.push(error instanceof Error ? error.message : String(error));
@@ -925,54 +1085,15 @@ function mountScriptSection() {
         }
     });
 
-    section.addEventListener('click', async event => {
-        const run = event.target.closest('[data-script-run]');
-        const toggle = event.target.closest('[data-script-toggle]');
-        const edit = event.target.closest('[data-script-edit]');
-        const remove = event.target.closest('[data-script-delete]');
-        try {
-            if (run) {
-                run.disabled = true;
-                const record = scripts.find(script => script.id === run.dataset.scriptRun);
-                if (record) {
-                    await setScriptEnabled(record.id, true);
-                }
-                renderScripts();
-                renderInstaller();
-            } else if (toggle) {
-                toggle.disabled = true;
-                await setScriptEnabled(toggle.dataset.scriptToggle, toggle.dataset.enabled !== 'true');
-            } else if (edit) {
-                const record = scripts.find(script => script.id === edit.dataset.scriptEdit);
-                if (record) {
-                    editingScriptId = record.id;
-                    const nameField = section.querySelector(`#${SCRIPT_SECTION_ID}_name`);
-                    const sourceField = section.querySelector(`#${SCRIPT_SECTION_ID}_source`);
-                    const saveButton = section.querySelector(`#${SCRIPT_SECTION_ID}_save`);
-                    const status = section.querySelector(`#${SCRIPT_SECTION_ID}_status`);
-                    if (nameField) nameField.value = record.name;
-                    if (sourceField) sourceField.value = record.source;
-                    if (saveButton) saveButton.textContent = '保存修改';
-                    if (status) status.textContent = `正在编辑 ${record.id}`;
-                }
-            } else if (remove) {
-                remove.disabled = true;
-                if (remove.dataset.scriptDelete === editingScriptId) {
-                    editingScriptId = null;
-                    const saveButton = section.querySelector(`#${SCRIPT_SECTION_ID}_save`);
-                    if (saveButton) saveButton.textContent = '保存并运行';
-                }
-                await deleteScript(remove.dataset.scriptDelete);
-            }
-        } catch (error) {
-            const status = section.querySelector(`#${SCRIPT_SECTION_ID}_status`);
-            if (status) status.textContent = error instanceof Error ? error.message : String(error);
-            renderScripts();
-        }
-    });
 }
 
 function installUiApi() {
+    unsubscribeInstallationProviders?.();
+    unsubscribeInstallationProviders = subscribeInstallationProviders(() => {
+        renderInstaller();
+        renderExtensionStates();
+    });
+    if (!unregisterScriptProvider) unregisterScriptProvider = registerInstallationProvider(createScriptInstallationProvider());
     if (globalThis.LoomUI) return;
     const ui = Object.freeze({
         ExtensionId: EXTENSION_ID,
@@ -1038,10 +1159,7 @@ function installUiApi() {
         destroyAllViews: (extensionId) => destroyAllViews(extensionId),
         installExtension: (url) => installExtension(url),
         uninstallExtension: (target) => uninstallExtension(target),
-        getInstalledExtensions: () => describeInstalled(
-            allSources(),
-            allSources().map(source => runtime?.getExtensionState?.(source.id)).filter(Boolean),
-        ),
+        getInstalledExtensions: () => installedRows(),
         setExtensionEnabled: (id, enabled) => setExtensionEnabled(id, enabled),
         reloadExtension: (id) => reloadExtension(id),
         saveScript: (name, source) => saveScript(name, source),
@@ -1049,7 +1167,7 @@ function installUiApi() {
         updateScript: (id, source) => updateScript(id, source),
         deleteScript: (id) => deleteScript(id),
         listScripts: () => scripts.map(script => ({ id: script.id, name: script.name, length: script.source.length })),
-        getInstallProblems: () => [...installProblems],
+        getInstallProblems: () => [...installProblems, ...installationProviderProblems.values()],
         isReady: () => installerReady,
         rescanExtensions: () => rescanExtensions(),
     });
@@ -1774,7 +1892,11 @@ function installPanel() {
         button.addEventListener('click', () => help.open(texts,button));
         (section.querySelector('.loom_section_body') || section).append(button);
     }
-    runtime.addCleanup(EXTENSION_ID, () => { stopInstallationManager(); help.destroy(); });
+    runtime.addCleanup(EXTENSION_ID, () => {
+        stopInstallationManager();
+        unsubscribeInstallationProviders?.(); unsubscribeInstallationProviders = null;
+        help.destroy();
+    });
     applySectionState();
     document.getElementById('loom_close').addEventListener('click', closePanel);
     document.getElementById('loom_refresh').addEventListener('click', renderPanel);

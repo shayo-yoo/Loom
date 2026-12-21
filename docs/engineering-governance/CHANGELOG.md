@@ -4,6 +4,10 @@
 
 # Change Log
 
+## [CHG-20261222-076](history/recent/CHG-20261222-076.md) — FEATURE / ARCH / UI / TEST / DOCS
+
+Loom 0.51.0：仓库内置、URL 与离线包统一进入 Loom 本体扩展管理列表；共用状态和启停/重载/移除，离线包继续使用自身校验、账户存储及回滚适配器。
+
 ## [CHG-20261221-074](history/recent/CHG-20261221-074.md) — FIX / EXTENSION / UI / TEST / DOCS
 
 世界书管理器 0.7.1：修复宿主导出包装层导致的条目无法读取和导出内容为空；修复条目折叠栏初始化触发的重复渲染循环，避免酒馆页面卡在加载状态。

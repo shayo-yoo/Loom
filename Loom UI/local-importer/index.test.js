@@ -90,8 +90,8 @@ function previewDatabase(initial) {
 
 async function setup(t, { records = [] } = {}) {
     const dom = installDomFixture(), globals = new Map(), lockJobs = [], scopes = [];
-    const database = previewDatabase(records), components = new Map(), requests = [];
-    let root;
+    const database = previewDatabase(records), requests = [];
+    const host = document.createElement('div'); document.body.append(host);
     const id = 'session-importer-test-' + ++sequence;
     const create = document.createElement.bind(document);
     document.createElement = name => {
@@ -116,13 +116,6 @@ async function setup(t, { records = [] } = {}) {
     global('__localSessionExecuted', false);
     global('LoomUI', {
         isReady: () => true,
-        listComponents: () => [...components.values()],
-        registerComponent: (owner, component) => { assert.equal(owner, id); components.set(component.id, component); },
-        mountToSlot(owner, slot, options) {
-            assert.equal(owner, id); assert.equal(slot, 'panel');
-            root = components.get(options.root.component).mount(); document.body.append(root); return { element: root };
-        },
-        unmountFromSlot() { components.get('local-importer-panel')?.unmount(); root?.remove(); },
         rescanExtensions: async () => {},
     });
     t.after(async () => {
@@ -133,11 +126,14 @@ async function setup(t, { records = [] } = {}) {
         }
         dom.uninstall();
     });
-    core.registerExtension({ id, name: 'Session importer test' }); importer.activate({ id });
+    core.registerExtension({ id, name: 'Session importer test' }); importer.activate({ id, getToolsTarget: () => host });
+    let root;
     const action = name => root.querySelector('[data-action="' + name + '"]');
     const input = name => root.querySelector('[data-local-import="' + name + '"]');
     async function idle() {
         for (let attempt = 0; attempt < 200; attempt++) {
+            root = host.querySelector('.loom-import-tools');
+            if (!root) { await turn(); continue; }
             if (root.getAttribute('aria-busy') === 'false') return;
             await turn();
         }
@@ -145,7 +141,7 @@ async function setup(t, { records = [] } = {}) {
     }
     await idle();
     const change = (kind, files) => { input(kind).files = files; input(kind).dispatchEvent(createEvent('change')); };
-    return { database, scopes, requests, action, input, change, idle, get root() { return root; }, restart() { importer.deactivate(); importer.activate({ id }); } };
+    return { database, scopes, requests, action, input, change, idle, get root() { return root; }, restart() { importer.deactivate(); importer.activate({ id, getToolsTarget: () => host }); } };
 }
 
 for (const kind of ['files', 'folder', 'zip']) {
@@ -190,7 +186,7 @@ test('production disabled update requires confirmation and preserves disabled by
         contentHash: await fingerprintPackage(pkg), enabled: false, installedAt: 100, updatedAt: 100 };
     const h = await setup(t, { records: [record] });
     h.change('files', packageFiles()); await h.idle();
-    assert.match(h.action('install').textContent, /更新 0.9.0 → 1.0.0（保留数据）/);
+    assert.match(h.action('install').textContent, /更新 0.9.0 → 1.0.0（保持停用）/);
     h.action('cancel-preview').click();
     assert.deepEqual(h.database.records.get(record.id), record);
     assert.equal(h.database.calls.some(call => call.kind === 'put'), false);
@@ -203,7 +199,7 @@ test('production disabled update requires confirmation and preserves disabled by
     assert.equal(updated.installedAt, record.installedAt);
     assert.notEqual(updated.contentHash, record.contentHash);
     assert.equal(h.database.calls.filter(call => call.kind === 'put').length, 1);
-    assert.match(h.input('status').textContent, /已更新到本机 Loom，扩展保持停用/);
+    assert.match(h.input('status').textContent, /更新已保存，扩展保持停用/);
     assert.doesNotMatch(h.input('status').textContent, /并运行/);
     assert.equal(core.getExtensionState(record.id), null);
     assert.equal(globalThis.__localSessionExecuted, false);
