@@ -1,0 +1,163 @@
+{
+  "date": "2026-12-20",
+  "method": "Headless installed Chrome via Playwright; real world-book-manager ES modules and DOM; stub Loom capability client returns 40 books and empty groups. No live SillyTavern backend.",
+  "results": [
+    {
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "ok": true,
+      "closed": {
+        "open": false,
+        "group": 37,
+        "summary": 19,
+        "listTop": 290,
+        "overflow": 0,
+        "scrollHeight": 1925,
+        "clientHeight": 564,
+        "siblings": true
+      },
+      "opened": {
+        "open": true,
+        "group": 491.3125,
+        "summary": 19,
+        "listTop": 744.3125,
+        "overflow": 0,
+        "scrollHeight": 2379,
+        "clientHeight": 564,
+        "siblings": true
+      },
+      "closedAgain": {
+        "open": false,
+        "group": 37,
+        "summary": 19,
+        "listTop": 290,
+        "overflow": 0,
+        "scrollHeight": 1925,
+        "clientHeight": 564,
+        "siblings": true
+      },
+      "reachable": true
+    },
+    {
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "ok": true,
+      "closed": {
+        "open": false,
+        "group": 37,
+        "summary": 19,
+        "listTop": 304,
+        "overflow": 0,
+        "scrollHeight": 1925,
+        "clientHeight": 250,
+        "siblings": true
+      },
+      "opened": {
+        "open": true,
+        "group": 491.3125,
+        "summary": 19,
+        "listTop": 758.3125,
+        "overflow": 0,
+        "scrollHeight": 2379,
+        "clientHeight": 250,
+        "siblings": true
+      },
+      "closedAgain": {
+        "open": false,
+        "group": 37,
+        "summary": 19,
+        "listTop": 304,
+        "overflow": 0,
+        "scrollHeight": 1925,
+        "clientHeight": 250,
+        "siblings": true
+      },
+      "reachable": true
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "ok": true,
+      "closed": {
+        "open": false,
+        "group": 62,
+        "summary": 44,
+        "listTop": 314,
+        "overflow": 0,
+        "scrollHeight": 2110,
+        "clientHeight": 510,
+        "siblings": true
+      },
+      "opened": {
+        "open": true,
+        "group": 575.65625,
+        "summary": 44,
+        "listTop": 827.65625,
+        "overflow": 0,
+        "scrollHeight": 2624,
+        "clientHeight": 510,
+        "siblings": true
+      },
+      "closedAgain": {
+        "open": false,
+        "group": 62,
+        "summary": 44,
+        "listTop": 314,
+        "overflow": 0,
+        "scrollHeight": 2110,
+        "clientHeight": 510,
+        "siblings": true
+      },
+      "reachable": true
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 500
+      },
+      "ok": true,
+      "closed": {
+        "open": false,
+        "group": 62,
+        "summary": 44,
+        "listTop": 314,
+        "overflow": 0,
+        "scrollHeight": 2110,
+        "clientHeight": 166,
+        "siblings": true
+      },
+      "opened": {
+        "open": true,
+        "group": 575.65625,
+        "summary": 44,
+        "listTop": 827.65625,
+        "overflow": 0,
+        "scrollHeight": 2624,
+        "clientHeight": 166,
+        "siblings": true
+      },
+      "closedAgain": {
+        "open": false,
+        "group": 62,
+        "summary": 44,
+        "listTop": 314,
+        "overflow": 0,
+        "scrollHeight": 2110,
+        "clientHeight": 166,
+        "siblings": true
+      },
+      "reachable": true
+    }
+  ],
+  "unit": "node --test extensions/world-book-manager/*.test.js: 77/77 pass",
+  "limitations": [
+    "No live SillyTavern integration run for this layout-only fix",
+    "No physical Android or non-Chromium browser"
+  ]
+}

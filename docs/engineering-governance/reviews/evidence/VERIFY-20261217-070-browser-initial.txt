@@ -1,0 +1,17 @@
+PASS old disabled local-importer preference does not disable built-in service
+FAIL local importer: probe completes without unexpected exceptions "page.evaluate: Execution context was destroyed, most likely because of a navigation.\n    at Object.evaluate (E:\\DSH\\Loom\\tests\\browser\\installation-manager.mjs:20:28)\n    at page (E:\\DSH\\Loom\\tests\\browser\\local-importer.mjs:209:45)\n    at settlePermissions (E:\\DSH\\Loom\\tests\\browser\\local-importer.mjs:218:30)\n    at ready (E:\\DSH\\Loom\\tests\\browser\\local-importer.mjs:248:15)\n    at async probeLocalImporter (E:\\DSH\\Loom\\tests\\browser\\local-importer.mjs:426:9)\n    at async file:///E:/DSH/Loom/tests/browser/installation-manager.mjs:27:2"
+FAIL local importer: native chooser interception and probe globals are released "page.evaluate: Execution context was destroyed, most likely because of a navigation"
+PASS local importer: only the verified run-owned temporary fixtures are removed
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.evaluate: ReferenceError: LoomUI is not defined
+    at eval (eval at evaluate (:311:30), <anonymous>:1:12)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+    at E:\DSH\Loom\tests\browser\installation-manager.mjs:28:13 {
+  log: []
+}
+
+Node.js v24.16.0

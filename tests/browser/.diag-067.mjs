@@ -1,0 +1,13 @@
+import {readFile} from 'node:fs/promises';
+const port=Number((await readFile('C:/Users/34544/AppData/Local/Temp/loom-verify-kTiq9B/DevToolsActivePort','utf8')).split('\n')[0]);
+const tabs=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+console.log(tabs.map(t=>({id:t.id,url:t.url,type:t.type})));
+const ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+await new Promise(r=>ws.addEventListener('open',r,{once:true}));
+ws.addEventListener('message',e=>{const r=JSON.parse(e.data);if(r.id===1){console.log(JSON.stringify(r.result));ws.close();}});
+ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'JSON.stringify({url:location.href,ready:document.readyState,loom:typeof Loom,ui:typeof LoomUI,manager:!!document.getElementById("loom_wbm_panel"),installer:!!document.getElementById("loom_installer"),dialogs:[...document.querySelectorAll("dialog[open]")].map(e=>e.textContent.slice(0,200))})',returnByValue:true}}));
+ws.send(JSON.stringify({id:2,method:'Page.enable'}));
+ws.send(JSON.stringify({id:3,method:'Page.stopLoading'}));
+ws.send(JSON.stringify({id:4,method:'Runtime.runIfWaitingForDebugger'}));
+ws.addEventListener('message',e=>{const r=JSON.parse(e.data);if(r.id!==1)console.log(JSON.stringify(r));});
+setTimeout(()=>{ws.close();},5000);

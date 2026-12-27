@@ -1,0 +1,310 @@
+[
+  {
+    "name": "old disabled local-importer preference does not disable built-in service",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "local importer: help button opens a focused instruction dialog",
+    "ok": true,
+    "detail": "{\"open\":true,\"text\":\"扩展安装说明确认安装后才执行代码；请只安装信任的扩展。包保存在当前浏览器。手机文件管理器不一定支持目录或多选。目录未返回相对路径时会拒绝导入，不能自动压平目录；请改用 ZIP。根目录多选需同时选清单、入口和所需文件，含子目录请用 ZIP。支持 store/deflate ZIP，最多 512 项、单文件 5 MiB、合计 20 MiB。选择完整 ZIP 无需解压。包需包含 manifest.json、JavaScript 入口及全部依赖；仅选入口不会读取旁边文件。包仅存当前浏览器与账户，不写服务器目录；清除站点数据会删除包，请保留原始包。GitHub 检查只对比默认分支的提交，不会自动安装。请在确认前核对仓库和提交。单用户查找旧包仅适用于个人浏览器。旧库可能来自以前同名账户，仅恢复自己确认拥有且信任的包。关闭说明\",\"focus\":true}"
+  },
+  {
+    "name": "local importer: help backdrop closes and restores focus",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "local importer: built-in manager mounts inputs without an optional extension",
+    "ok": true,
+    "detail": "{\"scope\":\"[\\\"default-user\\\"]\",\"collision\":false,\"indexed\":false,\"zip\":true,\"folder\":true,\"files\":{\"type\":\"file\",\"multiple\":true,\"directory\":false},\"fileButton\":true,\"hint\":\"使用说明\",\"deniedPermissions\":[{\"requestId\":\"perm-2\",\"status\":\"denied\",\"extensionId\":\"character-panel\",\"permission\":\"host.chat.read\"},{\"requestId\":\"perm-3\",\"status\":\"denied\",\"extensionId\":\"character-panel\",\"permission\":\"host.chat.write\"},{\"requestId\":\"perm-1\",\"status\":\"denied\",\"extensionId\":\"character-panel\",\"permission\":\"host.prompt.inject\"},{\"requestId\":\"perm-5\",\"status\":\"denied\",\"extensionId\":\"world-book-manager\",\"permission\":\"host.worldinfo.manage\"},{\"requestId\":\"perm-4\",\"status\":\"denied\",\"extensionId\":\"world-book-manager\",\"permission\":\"host.worldinfo.write\"}]}"
+  },
+  {
+    "name": "local importer: root-file chooser is a separate native multiple input with package guidance",
+    "ok": true,
+    "detail": "{\"scope\":\"[\\\"default-user\\\"]\",\"collision\":false,\"indexed\":false,\"zip\":true,\"folder\":true,\"files\":{\"type\":\"file\",\"multiple\":true,\"directory\":false},\"fileButton\":true,\"hint\":\"使用说明\"}"
+  },
+  {
+    "name": "local importer: run-owned package IDs do not collide with existing sources",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "local importer: import options start collapsed while the ZIP shortcut stays compact on desktop",
+    "ok": true,
+    "detail": "{\"moreOpen\":false,\"zipHeight\":32,\"height\":176,\"width\":1280}"
+  },
+  {
+    "name": "local importer: malformed ZIP is rejected in preview without executing code",
+    "ok": true,
+    "detail": "{\"error\":true,\"status\":\"ZIP end-of-central-directory record was not found.\",\"preview\":\"\",\"install\":false,\"modules\":{}}"
+  },
+  {
+    "name": "local importer: crc ZIP is rejected in preview without executing code",
+    "ok": true,
+    "detail": "{\"error\":true,\"status\":\"ZIP size or CRC check failed: downloaded-package/index.js\",\"preview\":\"\",\"install\":false,\"modules\":{}}"
+  },
+  {
+    "name": "local importer: missing ZIP is rejected in preview without executing code",
+    "ok": true,
+    "detail": "{\"error\":true,\"status\":\"所选扩展包缺少 manifest.json 声明的入口：missing.js。请选择包含该入口的完整 ZIP/文件夹，或在根目录多选中补选它；不会自动读取未选择的文件。\",\"preview\":\"\",\"install\":false,\"modules\":{}}"
+  },
+  {
+    "name": "local importer: conflict ZIP is rejected in preview without executing code",
+    "ok": true,
+    "detail": "{\"error\":true,\"status\":\"该 ID 已由其他安装来源注册，不能覆盖。\",\"preview\":\"\",\"install\":false,\"modules\":{}}"
+  },
+  {
+    "name": "local importer: computed ZIP is rejected in preview without executing code",
+    "ok": true,
+    "detail": "{\"error\":true,\"status\":\"不支持计算式 import()（index.js）；请使用字符串字面量或预先打包。\",\"preview\":\"\",\"install\":false,\"modules\":{}}"
+  },
+  {
+    "name": "local importer: 390px importer fits the viewport and all three chooser targets are at least 44px",
+    "ok": true,
+    "detail": "{\"width\":390,\"left\":12,\"right\":378,\"clientWidth\":364,\"scrollWidth\":364,\"bodyClient\":390,\"bodyScroll\":390,\"disclosures\":[{\"height\":44,\"text\":\"本地扩展导入\"},{\"height\":44,\"text\":\"文件夹、GitHub 与旧包恢复\"}],\"targets\":[{\"action\":\"choose-zip\",\"width\":119.09375,\"height\":44,\"left\":21,\"right\":140.09375,\"disabled\":false},{\"action\":\"choose-folder\",\"width\":83,\"height\":44,\"left\":21,\"right\":104,\"disabled\":false},{\"action\":\"choose-files\",\"width\":109,\"height\":44,\"left\":111,\"right\":220,\"disabled\":false}]}"
+  },
+  {
+    "name": "local importer: wrapped deflated ZIP previews manifest, files and fingerprint without executing",
+    "ok": true,
+    "detail": "{\"error\":false,\"status\":\"校验完成。请查看包信息后确认安装并运行。\",\"preview\":\"Local ZIP provider · 1.0.0ID：verify-local-b-install070　作者：browser-verifier10 个文件 · 4.5 KiB · 入口 index.js依赖：无\\n声明权限：local.verify.install070外部模块：\\nhttp://127.0.0.1:5822/scripts/extensions/third-party/Loom/Loom%20Core/index.js包兼容提示：\\n运行时资源路径（helpers/nested/resource.js）：实际文件在运行时检查，预览不会执行路径表达式。\\n运行时资源路径（helpers/assets.js）：实际文件在运行时检查，预览不会执行路径表达式。文件与 SHA-256 指纹sha256:266fd5ee16566ec9f34ec81b33517b4da803379e763f53ad04d0c29bdaae5c69assets/alternate.bin\\nassets/alternate.txt\\nassets/message.txt\\nassets/payload.bin\\nhelpers/assets.js\\nhelpers/cycle.js\\nhelpers/math.js\\nhelpers/nested/resource.js\\nindex.js\\nmanifest.json安装并运行取消预览\",\"install\":true,\"modules\":{}}"
+  },
+  {
+    "name": "local importer: ZIP chooser follows the native input change chain",
+    "ok": true,
+    "detail": "[{\"kind\":\"zip\",\"trusted\":true,\"count\":1,\"relative\":[\"\"]},{\"kind\":\"zip\",\"trusted\":true,\"count\":1,\"relative\":[\"\"]},{\"kind\":\"zip\",\"trusted\":true,\"count\":1,\"relative\":[\"\"]},{\"kind\":\"zip\",\"trusted\":true,\"count\":1,\"relative\":[\"\"]},{\"kind\":\"zip\",\"trusted\":true,\"count\":1,\"relative\":[\"\"]},{\"kind\":\"zip\",\"trusted\":true,\"count\":1,\"relative\":[\"\"]}]"
+  },
+  {
+    "name": "local importer: explicit ZIP install activates the ordinary provider",
+    "ok": true,
+    "detail": "{\"state\":\"active\",\"error\":null,\"row\":\"Local ZIP provider 1.0.0已安装 · 运行中包详情verify-local-b-install070 · 10 个文件停用重新载入移除（含数据）\",\"expected\":true}"
+  },
+  {
+    "name": "local importer: relative cyclic modules and new URL asset execute through the public capability",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"value\":6,\"version\":1,\"asset\":\"local asset install070\",\"cycle\":true}}"
+  },
+  {
+    "name": "local importer: ZIP variable paths fetch from the owning module at runtime",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070\",\"template\":\"local asset install070\",\"concatenated\":\"local asset install070\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[0,1,127,128,254,255],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070\"}}"
+  },
+  {
+    "name": "local importer: ZIP template and concatenated new URL paths are fetchable",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070\",\"template\":\"local asset install070\",\"concatenated\":\"local asset install070\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[0,1,127,128,254,255],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070\"}}"
+  },
+  {
+    "name": "local importer: nested submodule literal and computed parent paths fetch package resources",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070\",\"template\":\"local asset install070\",\"concatenated\":\"local asset install070\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[0,1,127,128,254,255],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070\"}}"
+  },
+  {
+    "name": "local importer: literal and computed binary URLs preserve exact non-text bytes",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070\",\"template\":\"local asset install070\",\"concatenated\":\"local asset install070\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[0,1,127,128,254,255],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070\"}}"
+  },
+  {
+    "name": "local importer: literal and computed JavaScript resource URLs expose the original module bytes",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070\",\"template\":\"local asset install070\",\"concatenated\":\"local asset install070\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[0,1,127,128,254,255],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070\"}}"
+  },
+  {
+    "name": "local importer: a second call resolves changed runtime paths without replacing static assets",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070 alternate\",\"template\":\"local asset install070 alternate\",\"concatenated\":\"local asset install070 alternate\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[255,254,128,127,1,0],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070 alternate\"}}"
+  },
+  {
+    "name": "local importer: 390px entry-only selection explains the missing manifest without executing or installing",
+    "ok": true,
+    "detail": "{\"error\":true,\"status\":\"所选扩展包缺少 manifest.json。请选择完整 ZIP 或文件夹；根目录多选需同时选择 manifest.json、JavaScript 入口和全部依赖文件，仅选择入口不会自动读取旁边文件。\",\"preview\":\"\",\"install\":false,\"modules\":{\"verify-local-b-install070:v1\":1}}"
+  },
+  {
+    "name": "local importer: entry-only rejection follows a trusted native file-input change",
+    "ok": true,
+    "detail": "{\"kind\":\"files\",\"trusted\":true,\"count\":1,\"relative\":[\"\"]}"
+  },
+  {
+    "name": "local importer: 390px native root-file selection previews manifest and entry without running them",
+    "ok": true,
+    "detail": "{\"error\":false,\"status\":\"校验完成。请查看包信息后确认安装并运行。\",\"preview\":\"Local root-file package · 1.0.0ID：verify-local-files-install070　作者：browser-verifier2 个文件 · 0.6 KiB · 入口 index.js依赖：无\\n声明权限：无外部模块：\\nhttp://127.0.0.1:5822/scripts/extensions/third-party/Loom/Loom%20Core/index.js文件与 SHA-256 指纹sha256:de23456ac23b23d03141f2d6ef96feb1fdd29d12d61ff69e2f305416ef70adbeindex.js\\nmanifest.json安装并运行取消预览\",\"install\":true,\"modules\":{\"verify-local-b-install070:v1\":1}}"
+  },
+  {
+    "name": "local importer: 390px directory input with lost relative paths gives actionable ZIP guidance without execution",
+    "ok": true,
+    "detail": "{\"error\":true,\"status\":\"此设备的文件夹选择未提供相对路径，无法保留目录结构。请改选完整 ZIP（不用解压），或通过“多选根目录文件”同时选择 manifest.json、入口和所需文件。\",\"preview\":\"\",\"install\":false,\"modules\":{\"verify-local-b-install070:v1\":1},\"selection\":{\"files\":[{\"name\":\"manifest.json\",\"relative\":\"\"},{\"name\":\"index.js\",\"relative\":\"\"}],\"event\":{\"kind\":\"folder\",\"trusted\":false,\"count\":2,\"relative\":[\"\",\"\"]}},\"mode\":\"390px browser FileList from native root input, synthetic directory change; no Android OS dialog\"}"
+  },
+  {
+    "name": "local importer: 390px recovery guidance and chooser controls stay within the importer",
+    "ok": true,
+    "detail": "{\"width\":390,\"left\":12,\"right\":378,\"clientWidth\":364,\"scrollWidth\":364,\"bodyClient\":390,\"bodyScroll\":390,\"disclosures\":[{\"height\":44,\"text\":\"本地扩展导入\"},{\"height\":44,\"text\":\"文件夹、GitHub 与旧包恢复\"},{\"height\":44,\"text\":\"包详情\"}],\"targets\":[{\"action\":\"choose-zip\",\"width\":119.09375,\"height\":44,\"left\":21,\"right\":140.09375,\"disabled\":false},{\"action\":\"choose-folder\",\"width\":83,\"height\":44,\"left\":21,\"right\":104,\"disabled\":false},{\"action\":\"choose-files\",\"width\":109,\"height\":44,\"left\":111,\"right\":220,\"disabled\":false}]}"
+  },
+  {
+    "name": "local importer: root-file re-selection clears the directory error and still awaits explicit install",
+    "ok": true,
+    "detail": "{\"error\":false,\"status\":\"校验完成。请查看包信息后确认安装并运行。\",\"preview\":\"Local root-file package · 1.0.0ID：verify-local-files-install070　作者：browser-verifier2 个文件 · 0.6 KiB · 入口 index.js依赖：无\\n声明权限：无外部模块：\\nhttp://127.0.0.1:5822/scripts/extensions/third-party/Loom/Loom%20Core/index.js文件与 SHA-256 指纹sha256:de23456ac23b23d03141f2d6ef96feb1fdd29d12d61ff69e2f305416ef70adbeindex.js\\nmanifest.json安装并运行取消预览\",\"install\":true,\"modules\":{\"verify-local-b-install070:v1\":1}}"
+  },
+  {
+    "name": "local importer: root-file multi-selection uses trusted CDP inputs with no directory paths",
+    "ok": true,
+    "detail": "[{\"kind\":\"files\",\"trusted\":true,\"count\":1,\"relative\":[\"\"]},{\"kind\":\"files\",\"trusted\":true,\"count\":2,\"relative\":[\"\",\"\"]},{\"kind\":\"files\",\"trusted\":true,\"count\":2,\"relative\":[\"\",\"\"]}]"
+  },
+  {
+    "name": "local importer: 390px explicit manifest-plus-entry install activates the root-file package exactly once",
+    "ok": true,
+    "detail": "{\"rootInstalled\":{\"state\":\"active\",\"error\":null,\"row\":\"Local root-file package 1.0.0已安装 · 运行中包详情verify-local-files-install070 · 2 个文件停用重新载入移除（含数据）\",\"expected\":true},\"rootCall\":{\"success\":true,\"data\":\"verify-local-files-install070\"},\"modules\":{\"verify-local-b-install070:v1\":1,\"verify-local-files-install070\":1}}"
+  },
+  {
+    "name": "local importer: root-file installation persists both selected files as complete bytes",
+    "ok": true,
+    "detail": "{\"id\":\"verify-local-files-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:de23456ac23b23d03141f2d6ef96feb1fdd29d12d61ff69e2f305416ef70adbe\",\"fileCount\":2,\"bytes\":true,\"asset\":false,\"byteLength\":636}"
+  },
+  {
+    "name": "local importer: directory input previews a dependent package without executing it",
+    "ok": true,
+    "detail": "{\"error\":false,\"status\":\"校验完成。请查看包信息后确认安装并运行。\",\"preview\":\"Local folder caller · 1.0.0ID：verify-local-a-install070　作者：browser-verifier3 个文件 · 1.3 KiB · 入口 index.js依赖：verify-local-b-install070\\n声明权限：无外部模块：\\nhttp://127.0.0.1:5822/scripts/extensions/third-party/Loom/Loom%20Core/index.js文件与 SHA-256 指纹sha256:d9373da3b2ceb37159f67d6694c8c88b1db73ba67c802a17f68fea9f3040fc73helpers/compose.js\\nindex.js\\nmanifest.json安装并运行取消预览\",\"install\":true,\"modules\":{\"verify-local-b-install070:v1\":1,\"verify-local-files-install070\":1},\"directorySelection\":\"native CDP directory selection (webkitRelativePath retained)\"}"
+  },
+  {
+    "name": "local importer: explicit folder install activates the dependent caller",
+    "ok": true,
+    "detail": "{\"state\":\"active\",\"error\":null,\"row\":\"Local folder caller 1.0.0已安装 · 运行中包详情verify-local-a-install070 · 3 个文件停用重新载入移除（含数据）\",\"expected\":true}"
+  },
+  {
+    "name": "local importer: folder caller composes the ZIP provider using context.call",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"value\":7,\"version\":1,\"asset\":\"local asset install070\",\"cycle\":true}}"
+  },
+  {
+    "name": "local importer: real IndexedDB commits complete package bytes and stable entries",
+    "ok": true,
+    "detail": "[{\"id\":\"verify-local-a-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:d9373da3b2ceb37159f67d6694c8c88b1db73ba67c802a17f68fea9f3040fc73\",\"fileCount\":3,\"bytes\":true,\"asset\":false,\"byteLength\":1349},{\"id\":\"verify-local-b-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:266fd5ee16566ec9f34ec81b33517b4da803379e763f53ad04d0c29bdaae5c69\",\"fileCount\":10,\"bytes\":true,\"asset\":true,\"byteLength\":4593},{\"id\":\"verify-local-files-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:de23456ac23b23d03141f2d6ef96feb1fdd29d12d61ff69e2f305416ef70adbe\",\"fileCount\":2,\"bytes\":true,\"asset\":false,\"byteLength\":636}]"
+  },
+  {
+    "name": "local importer: temporary blob URLs never enter the URL installer list",
+    "ok": true,
+    "detail": "[]"
+  },
+  {
+    "name": "local importer: page refresh restores dependent ZIP and folder packages in dependency order",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"value\":7,\"version\":1,\"asset\":\"local asset install070\",\"cycle\":true}}"
+  },
+  {
+    "name": "local importer: page refresh retains persisted fingerprints and source bytes",
+    "ok": true,
+    "detail": "[{\"id\":\"verify-local-a-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:d9373da3b2ceb37159f67d6694c8c88b1db73ba67c802a17f68fea9f3040fc73\",\"fileCount\":3,\"bytes\":true,\"asset\":false,\"byteLength\":1349},{\"id\":\"verify-local-b-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:266fd5ee16566ec9f34ec81b33517b4da803379e763f53ad04d0c29bdaae5c69\",\"fileCount\":10,\"bytes\":true,\"asset\":true,\"byteLength\":4593},{\"id\":\"verify-local-files-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:de23456ac23b23d03141f2d6ef96feb1fdd29d12d61ff69e2f305416ef70adbe\",\"fileCount\":2,\"bytes\":true,\"asset\":false,\"byteLength\":636}]"
+  },
+  {
+    "name": "local importer: 390px refresh restores variable, template, concatenated and parent-relative resources",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070\",\"template\":\"local asset install070\",\"concatenated\":\"local asset install070\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[0,1,127,128,254,255],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070\"}}"
+  },
+  {
+    "name": "local importer: refresh restores exact static and dynamic binary and JavaScript resource bytes",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070\",\"template\":\"local asset install070\",\"concatenated\":\"local asset install070\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[0,1,127,128,254,255],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070\"}}"
+  },
+  {
+    "name": "local importer: restored modules still resolve different resource paths on each runtime call",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"literal\":\"local asset install070\",\"variable\":\"local asset install070 alternate\",\"template\":\"local asset install070 alternate\",\"concatenated\":\"local asset install070 alternate\",\"rawLiteral\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"rawDynamic\":\"export async function readParentAssets(name) {\\r\\n    const path = '../../assets/' + name + '.txt';\\r\\n    const literal = await fetch(new URL('../../assets/message.txt', import.meta.url));\\r\\n    const dynamic = await fetch(new URL(path, import.meta.url));\\r\\n    if (!literal.ok || !dynamic.ok) throw new Error('parent-relative resource unavailable');\\r\\n    return { parentLiteral: await literal.text(), parentDynamic: await dynamic.text() };\\r\\n}\\n\",\"binary\":[255,254,128,127,1,0],\"binaryLiteral\":[0,1,127,128,254,255],\"parentLiteral\":\"local asset install070\",\"parentDynamic\":\"local asset install070 alternate\"}}"
+  },
+  {
+    "name": "local importer: 390px refresh restores the native root-file package once from its saved bytes",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":\"verify-local-files-install070\"}"
+  },
+  {
+    "name": "local importer: same-ID update preview is explicit and has not evaluated v2",
+    "ok": true,
+    "detail": "{\"error\":false,\"status\":\"校验完成。请查看包信息后确认更新。\",\"preview\":\"Local ZIP provider · 2.0.0ID：verify-local-b-install070　作者：browser-verifier10 个文件 · 4.5 KiB · 入口 index.js依赖：无\\n声明权限：local.verify.install070外部模块：\\nhttp://127.0.0.1:5822/scripts/extensions/third-party/Loom/Loom%20Core/index.js包兼容提示：\\n运行时资源路径（helpers/nested/resource.js）：实际文件在运行时检查，预览不会执行路径表达式。\\n运行时资源路径（helpers/assets.js）：实际文件在运行时检查，预览不会执行路径表达式。文件与 SHA-256 指纹sha256:6871c5f8a723ceb137becc2447fe462e90a4f99f75f380350f8e5c41de09d7bdassets/alternate.bin\\nassets/alternate.txt\\nassets/message.txt\\nassets/payload.bin\\nhelpers/assets.js\\nhelpers/cycle.js\\nhelpers/math.js\\nhelpers/nested/resource.js\\nindex.js\\nmanifest.json更新 1.0.0 → 2.0.0（保留数据）取消预览\",\"install\":true,\"modules\":{\"verify-local-a-install070\":1,\"verify-local-b-install070:v1\":1,\"verify-local-files-install070\":1}}"
+  },
+  {
+    "name": "local importer: successful update replaces code and keeps business state and grants",
+    "ok": true,
+    "detail": "{\"updated\":{\"state\":\"active\",\"error\":null,\"row\":\"Local ZIP provider 2.0.0已安装 · 运行中包详情verify-local-b-install070 · 10 个文件停用重新载入移除（含数据）\",\"expected\":true},\"updatedCall\":{\"success\":true,\"data\":{\"value\":17,\"version\":2,\"asset\":\"local asset install070\",\"cycle\":true}},\"updatedState\":{\"state\":{\"value\":\"saved by user\"},\"grant\":true}}"
+  },
+  {
+    "name": "local importer: update permanently invalidates the previous provider client",
+    "ok": true,
+    "detail": "{\"aborted\":true,\"call\":{\"success\":false,\"error\":{\"code\":\"CALLER_UNAVAILABLE\",\"message\":\"This capability client has expired.\"}}}"
+  },
+  {
+    "name": "local importer: failed candidate is still unevaluated during preview",
+    "ok": true,
+    "detail": "{\"error\":false,\"status\":\"校验完成。请查看包信息后确认更新。\",\"preview\":\"Local ZIP provider · 3.0.0ID：verify-local-b-install070　作者：browser-verifier10 个文件 · 3.5 KiB · 入口 index.js依赖：无\\n声明权限：local.verify.install070外部模块：\\nhttp://127.0.0.1:5822/scripts/extensions/third-party/Loom/Loom%20Core/index.js包兼容提示：\\n运行时资源路径（helpers/nested/resource.js）：实际文件在运行时检查，预览不会执行路径表达式。\\n运行时资源路径（helpers/assets.js）：实际文件在运行时检查，预览不会执行路径表达式。文件与 SHA-256 指纹sha256:8c036720a896fef4be28bb6861653c2600a44a282cb910171d2b5cfb2b188e4aassets/alternate.bin\\nassets/alternate.txt\\nassets/message.txt\\nassets/payload.bin\\nhelpers/assets.js\\nhelpers/cycle.js\\nhelpers/math.js\\nhelpers/nested/resource.js\\nindex.js\\nmanifest.json更新 2.0.0 → 3.0.0（保留数据）取消预览\",\"install\":true,\"modules\":{\"verify-local-a-install070\":1,\"verify-local-b-install070:v1\":1,\"verify-local-files-install070\":1,\"verify-local-b-install070:v2\":1}}"
+  },
+  {
+    "name": "local importer: failed v3 activation restores the v2 runtime, record, state and grants",
+    "ok": true,
+    "detail": "{\"failed\":{\"error\":true,\"status\":\"intentional local-importer v3 activation failure\",\"preview\":\"Local ZIP provider · 3.0.0ID：verify-local-b-install070　作者：browser-verifier10 个文件 · 3.5 KiB · 入口 index.js依赖：无\\n声明权限：local.verify.install070外部模块：\\nhttp://127.0.0.1:5822/scripts/extensions/third-party/Loom/Loom%20Core/index.js包兼容提示：\\n运行时资源路径（helpers/nested/resource.js）：实际文件在运行时检查，预览不会执行路径表达式。\\n运行时资源路径（helpers/assets.js）：实际文件在运行时检查，预览不会执行路径表达式。文件与 SHA-256 指纹sha256:8c036720a896fef4be28bb6861653c2600a44a282cb910171d2b5cfb2b188e4aassets/alternate.bin\\nassets/alternate.txt\\nassets/message.txt\\nassets/payload.bin\\nhelpers/assets.js\\nhelpers/cycle.js\\nhelpers/math.js\\nhelpers/nested/resource.js\\nindex.js\\nmanifest.json更新 2.0.0 → 3.0.0（保留数据）取消预览\",\"install\":true,\"modules\":{\"verify-local-a-install070\":1,\"verify-local-b-install070:v1\":1,\"verify-local-files-install070\":1,\"verify-local-b-install070:v2\":2,\"verify-local-b-install070:v3\":1}},\"restored\":{\"success\":true,\"data\":{\"value\":17,\"version\":2,\"asset\":\"local asset install070\",\"cycle\":true}},\"restoredRecords\":[{\"id\":\"verify-local-a-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:d9373da3b2ceb37159f67d6694c8c88b1db73ba67c802a17f68fea9f3040fc73\",\"fileCount\":3,\"bytes\":true,\"asset\":false,\"byteLength\":1349},{\"id\":\"verify-local-b-install070\",\"version\":\"2.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:6871c5f8a723ceb137becc2447fe462e90a4f99f75f380350f8e5c41de09d7bd\",\"fileCount\":10,\"bytes\":true,\"asset\":true,\"byteLength\":4594},{\"id\":\"verify-local-files-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:de23456ac23b23d03141f2d6ef96feb1fdd29d12d61ff69e2f305416ef70adbe\",\"fileCount\":2,\"bytes\":true,\"asset\":false,\"byteLength\":636}],\"restoredState\":{\"state\":{\"value\":\"saved by user\"},\"grant\":true}}"
+  },
+  {
+    "name": "local importer: package reload uses the saved v2 bytes and restores its capability",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"value\":17,\"version\":2,\"asset\":\"local asset install070\",\"cycle\":true}}"
+  },
+  {
+    "name": "local importer: a distinct account scope cannot read this account package records",
+    "ok": true,
+    "detail": "{\"empty\":true,\"held\":[\"exclusive\"],\"competing\":false}"
+  },
+  {
+    "name": "local importer: the active importer holds one exclusive account lock and rejects a competing manager",
+    "ok": true,
+    "detail": "{\"empty\":true,\"held\":[\"exclusive\"],\"competing\":false}"
+  },
+  {
+    "name": "local importer: disabling a local provider closes dependent capability availability",
+    "ok": true,
+    "detail": "{\"disabled\":{\"missing\":[\"verify-local-b-install070\"],\"provider\":null},\"disabledCall\":{\"success\":false,\"error\":{\"code\":\"PROVIDER_UNAVAILABLE\",\"message\":\"Capability provider is unavailable: verify-local-a-install070\",\"details\":{\"target\":\"verify-local-a-install070\",\"state\":\"active\",\"missingDependencies\":[\"verify-local-b-install070\"]}}}}"
+  },
+  {
+    "name": "local importer: re-enabling the saved provider restores the dependent chain",
+    "ok": true,
+    "detail": "{\"success\":true,\"data\":{\"value\":17,\"version\":2,\"asset\":\"local asset install070\",\"cycle\":true}}"
+  },
+  {
+    "name": "local importer: importer disable releases the account lock and runtime while retaining packages",
+    "ok": true,
+    "detail": "{\"retained\":[{\"id\":\"verify-local-a-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:d9373da3b2ceb37159f67d6694c8c88b1db73ba67c802a17f68fea9f3040fc73\",\"fileCount\":3,\"bytes\":true,\"asset\":false,\"byteLength\":1349},{\"id\":\"verify-local-b-install070\",\"version\":\"2.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:6871c5f8a723ceb137becc2447fe462e90a4f99f75f380350f8e5c41de09d7bd\",\"fileCount\":10,\"bytes\":true,\"asset\":true,\"byteLength\":4594},{\"id\":\"verify-local-files-install070\",\"version\":\"1.0.0\",\"enabled\":true,\"entry\":\"index.js\",\"hash\":\"sha256:de23456ac23b23d03141f2d6ef96feb1fdd29d12d61ff69e2f305416ef70adbe\",\"fileCount\":2,\"bytes\":true,\"asset\":false,\"byteLength\":636}],\"stoppedClient\":{\"aborted\":true,\"call\":{\"success\":false,\"error\":{\"code\":\"CALLER_UNAVAILABLE\",\"message\":\"This capability client has expired.\"}}}}"
+  },
+  {
+    "name": "local importer: importer re-enable reacquires its session and restores packages, state and grants",
+    "ok": true,
+    "detail": "{\"resumed\":{\"success\":true,\"data\":{\"value\":17,\"version\":2,\"asset\":\"local asset install070\",\"cycle\":true}},\"resumedState\":{\"state\":{\"value\":\"saved by user\"},\"grant\":true}}"
+  },
+  {
+    "name": "local importer: panel removal cleans all run-owned package bytes, runtimes, business state and grants",
+    "ok": true,
+    "detail": "{\"cleanupErrors\":[],\"left\":[],\"residue\":{\"runtime\":[],\"state\":[],\"grant\":false,\"manual\":[]}}"
+  },
+  {
+    "name": "local importer: only the verified run-owned temporary fixtures are removed",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop ZIP button remains compact",
+    "ok": true,
+    "detail": {
+      "height": 32,
+      "width": 119.09375
+    }
+  },
+  {
+    "name": "real backdrop pointer closes help and leaves Loom open",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Escape dismisses help before parent panel",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "touch view help fits viewport",
+    "ok": true,
+    "detail": ""
+  }
+]

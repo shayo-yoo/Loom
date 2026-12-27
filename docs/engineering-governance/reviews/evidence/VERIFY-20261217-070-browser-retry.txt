@@ -1,0 +1,66 @@
+PASS old disabled local-importer preference does not disable built-in service
+FAIL local importer: probe completes without unexpected exceptions "page.evaluate: Error: Blocked coordinate click: {\"selector\":\".loom-local-importer [data-action=\\\"help\\\"]\",\"viewport\":{\"width\":1280,\"height\":900,\"scrollX\":0,\"scrollY\":0},\"target\":{\"tag\":\"BUTTON\",\"id\":\"\",\"class\":\"menu_button interactable\",\"rect\":{\"x\":986.09375,\"y\":737,\"width\":70,\"height\":32,\"top\":737,\"right\":1056.09375,\"bottom\":769,\"left\":986.09375},\"display\":\"flex\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false},\"disabled\":false,\"rect\":{\"x\":986.09375,\"y\":737,\"width\":70,\"height\":32,\"top\":737,\"right\":1056.09375,\"bottom\":769,\"left\":986.09375},\"center\":{\"x\":1021.09375,\"y\":753},\"topElement\":{\"tag\":\"DIV\",\"id\":\"rpg-welcome-modal\",\"class\":\"rpg-settings-popup is-open\",\"rect\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":900,\"top\":0,\"right\":1280,\"bottom\":900,\"left\":0},\"display\":\"flex\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"10000\",\"position\":\"fixed\",\"hidden\":false,\"inert\":false},\"topElementHTML\":\"<div id=\\\"rpg-welcome-modal\\\" class=\\\"rpg-settings-popup is-open\\\" role=\\\"dialog\\\" aria-modal=\\\"true\\\" aria-labelledby=\\\"rpg-welcome-title\\\" style=\\\"display: flex;\\\" data-theme=\\\"default\\\">\\n    <div class=\\\"rpg-settings-popup-content\\\" style=\\\"max-width: 600px;\\\">\\n        <header class=\\\"rpg-settings-popup-header\\\">\\n            <h3 id=\\\"rpg-welcome-title\\\">\\n                <i class=\\\"fa-solid fa-stars\\\"></i>\\n                Welcome to RPG Companion v.3.2.0!\\n            </h3>\\n            <button id=\\\"rpg-welcome-close\\\" class=\\\"rpg-popup-close\\\" type=\\\"button\\\" aria-label=\\\"Close Welcome\\\">\\n                <i class=\\\"fa-solid fa-times\\\"></i>\\n            </button>\\n        </header>\\n        <div class=\\\"rpg-settings-popup-body\\\" style=\\\"max-height: 500px; overflow-y: auto; padding: 20px;\\\">\\n            <div style=\\\"background: rgba(255, 165, 0, 0.1); border-left: 3px solid orange; padding: 12px; margin-bottom: 20px;\\\">\\n                <strong style=\\\"color: orange;\\\">⚠️ Important:</strong> Due to a change in the tracker format, we recommend that you use <strong>Clear Extension Cache</strong> in the Settings before you start using this version!\\n            </div>\\n\\n            <h4 style=\\\"margin-top: 20px; margin-bottom: 10px;\\\">\",\"activeElement\":{\"tag\":\"BODY\",\"id\":\"\",\"class\":\"no-blur drop_target no_animation noShadows no-timer no-mesIDDisplay no-tokenCount translate caption sd xiaobaix-active tts\",\"rect\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":900,\"top\":0,\"right\":1280,\"bottom\":900,\"left\":0},\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false},\"scrollParents\":[{\"tag\":\"DIV\",\"id\":\"\",\"class\":\"li-row\",\"rect\":{\"x\":861,\"y\":737,\"width\":398,\"height\":32,\"top\":737,\"right\":1259,\"bottom\":769,\"left\":861},\"display\":\"flex\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"scrollTop\":0,\"scrollLeft\":0,\"scrollHeight\":32,\"scrollWidth\":398,\"clientHeight\":32,\"clientWidth\":398,\"detailsOpen\":null},{\"tag\":\"DETAILS\",\"id\":\"\",\"class\":\"loom-local-importer\",\"rect\":{\"x\":852,\"y\":702,\"width\":416,\"height\":176,\"top\":702,\"right\":1268,\"bottom\":878,\"left\":852},\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"scrollTop\":0,\"scrollLeft\":0,\"scrollHeight\":174,\"scrollWidth\":414,\"clientHeight\":174,\"clientWidth\":414,\"detailsOpen\":true},{\"tag\":\"DIV\",\"id\":\"\",\"class\":\"loom-slot\",\"rect\":{\"x\":852,\"y\":702,\"width\":416,\"height\":176,\"top\":702,\"right\":1268,\"bottom\":878,\"left\":852},\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"scrollTop\":0,\"scrollLeft\":0,\"scrollHeight\":176,\"scrollWidth\":416,\"clientHeight\":176,\"clientWidth\":416,\"detailsOpen\":null},{\"tag\":\"DIV\",\"id\":\"\",\"class\":\"loom_panel_content\",\"rect\":{\"x\":840,\"y\":-580,\"width\":440,\"height\":1480,\"top\":-580,\"right\":1280,\"bottom\":900,\"left\":840},\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"scrollTop\":0,\"scrollLeft\":0,\"scrollHeight\":1480,\"scrollWidth\":440,\"clientHeight\":1480,\"clientWidth\":440,\"detailsOpen\":null},{\"tag\":\"DIV\",\"id\":\"\",\"class\":\"loom_panel_body\",\"rect\":{\"x\":840,\"y\":0,\"width\":440,\"height\":900,\"top\":0,\"right\":1280,\"bottom\":900,\"left\":840},\"display\":\"flex\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"overflowX\":\"auto\",\"overflowY\":\"auto\",\"scrollTop\":641,\"scrollLeft\":0,\"scrollHeight\":1541,\"scrollWidth\":440,\"clientHeight\":900,\"clientWidth\":440,\"detailsOpen\":null},{\"tag\":\"SECTION\",\"id\":\"loom_panel\",\"class\":\"loom_panel open\",\"rect\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":900,\"top\":0,\"right\":1280,\"bottom\":900,\"left\":0},\"display\":\"flex\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"10000\",\"position\":\"fixed\",\"hidden\":false,\"inert\":false,\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"scrollTop\":0,\"scrollLeft\":0,\"scrollHeight\":900,\"scrollWidth\":1280,\"clientHeight\":900,\"clientWidth\":1280,\"detailsOpen\":null},{\"tag\":\"BODY\",\"id\":\"\",\"class\":\"no-blur drop_target no_animation noShadows no-timer no-mesIDDisplay no-tokenCount translate caption sd xiaobaix-active tts\",\"rect\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":900,\"top\":0,\"right\":1280,\"bottom\":900,\"left\":0},\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"overflowX\":\"hidden\",\"overflowY\":\"hidden\",\"scrollTop\":0,\"scrollLeft\":0,\"scrollHeight\":900,\"scrollWidth\":1280,\"clientHeight\":900,\"clientWidth\":1280,\"detailsOpen\":null},{\"tag\":\"HTML\",\"id\":\"\",\"class\":\"\",\"rect\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":900,\"top\":0,\"right\":1280,\"bottom\":900,\"left\":0},\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"scrollTop\":0,\"scrollLeft\":0,\"scrollHeight\":900,\"scrollWidth\":1280,\"clientHeight\":900,\"clientWidth\":1280,\"detailsOpen\":null}],\"consent\":{\"tag\":\"DIV\",\"id\":\"loom_consent\",\"class\":\"loom_consent\",\"rect\":{\"x\":0,\"y\":0,\"width\":0,\"height\":0,\"top\":0,\"right\":0,\"bottom\":0,\"left\":0},\"display\":\"none\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"10001\",\"position\":\"fixed\",\"hidden\":true,\"inert\":false,\"text\":\"\",\"requests\":[]},\"details\":[{\"tag\":\"DETAILS\",\"id\":\"\",\"class\":\"loom-local-importer\",\"rect\":{\"x\":852,\"y\":702,\"width\":416,\"height\":176,\"top\":702,\"right\":1268,\"bottom\":878,\"left\":852},\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"open\":true,\"summary\":\"本地扩展导入\"},{\"tag\":\"DETAILS\",\"id\":\"\",\"class\":\"li-more\",\"rect\":{\"x\":861,\"y\":774,\"width\":398,\"height\":18,\"top\":774,\"right\":1259,\"bottom\":792,\"left\":861},\"display\":\"block\",\"visibility\":\"visible\",\"opacity\":\"1\",\"pointerEvents\":\"auto\",\"zIndex\":\"auto\",\"position\":\"static\",\"hidden\":false,\"inert\":false,\"open\":false,\"summary\":\"文件夹、GitHub 与旧包恢复\"}],\"dialogs\":[]}\n    at eval (eval at <anonymous> (eval at evaluate (:311:30)), <anonymous>:35:19)\n    at eval (eval at <anonymous> (eval at evaluate (:311:30)), <anonymous>:46:19)\n    at eval (eval at evaluate (:311:30), <anonymous>:1:65)\n    at UtilityScript.evaluate (<anonymous>:313:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:44)\n    at Object.evaluate (E:\\DSH\\Loom\\tests\\browser\\installation-manager.mjs:23:26)\n    at Object.waitFor (E:\\DSH\\Loom\\tests\\browser\\installation-manager.mjs:30:52)\n    at click (E:\\DSH\\Loom\\tests\\browser\\local-importer.mjs:257:33)\n    at probeLocalImporter (E:\\DSH\\Loom\\tests\\browser\\local-importer.mjs:454:15)\n    at async file:///E:/DSH/Loom/tests/browser/installation-manager.mjs:34:2"
+PASS local importer: only the verified run-owned temporary fixtures are removed
+PASS desktop ZIP button remains compact
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('.loom-local-importer').locator('[data-action="help"]')
+    - locator resolved to <button tabindex="0" type="button" role="button" data-action="help" class="menu_button interactable">使用说明</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" aria-modal="true" data-theme="default" id="rpg-welcome-modal" class="rpg-settings-popup is-open" aria-labelledby="rpg-welcome-title">…</div> intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div role="dialog" aria-modal="true" data-theme="default" id="rpg-welcome-modal" class="rpg-settings-popup is-open" aria-labelledby="rpg-welcome-title">…</div> intercepts pointer events
+    - retrying click action
+      - waiting 100ms
+    58 × waiting for element to be visible, enabled and stable
+       - element is visible, enabled and stable
+       - scrolling into view if needed
+       - done scrolling
+       - <div role="dialog" aria-modal="true" data-theme="default" id="rpg-welcome-modal" class="rpg-settings-popup is-open" aria-labelledby="rpg-welcome-title">…</div> intercepts pointer events
+     - retrying click action
+       - waiting 500ms
+
+    at E:\DSH\Loom\tests\browser\installation-manager.mjs:41:46 {
+  log: [
+    `  - waiting for locator('.loom-local-importer').locator('[data-action="help"]')`,
+    '    - locator resolved to <button tabindex="0" type="button" role="button" data-action="help" class="menu_button interactable">使用说明</button>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is visible, enabled and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <div role="dialog" aria-modal="true" data-theme="default" id="rpg-welcome-modal" class="rpg-settings-popup is-open" aria-labelledby="rpg-welcome-title">…</div> intercepts pointer events',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is visible, enabled and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <div role="dialog" aria-modal="true" data-theme="default" id="rpg-welcome-modal" class="rpg-settings-popup is-open" aria-labelledby="rpg-welcome-title">…</div> intercepts pointer events',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    58 × waiting for element to be visible, enabled and stable',
+    '       - element is visible, enabled and stable',
+    '       - scrolling into view if needed',
+    '       - done scrolling',
+    '       - <div role="dialog" aria-modal="true" data-theme="default" id="rpg-welcome-modal" class="rpg-settings-popup is-open" aria-labelledby="rpg-welcome-title">…</div> intercepts pointer events',
+    '     - retrying click action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.16.0

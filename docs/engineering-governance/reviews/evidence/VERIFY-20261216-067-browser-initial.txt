@@ -1,0 +1,209 @@
+Browser data target: C:\Users\34544\AppData\Local\Temp\loom-st-verify-5819-b0f0113abd9b4016b9fe3161f2e32527\data\default-user (run bac4598d48f0)
+Launching headless Chrome against http://127.0.0.1:5819/
+PASS  the isolated acceptance conversation is created
+PASS  mutating probes use the run-owned conversation
+PASS  runtime is installed on the page  — version 0.49.0
+PASS  runtime version matches the manifest  — runtime 0.49.0, manifest 0.49.0
+PASS  capabilities registered  — capabilityCount=41
+PASS  extensions registered  — extensionCount=6
+PASS  core extensions present  — character-panel, hello-loom, local-importer, loom-host, loom-ui, world-book-manager
+PASS  wand-menu launcher installed
+PASS  settings drawer installed
+PASS  host containers exist
+PASS  panel opens from the launcher
+PASS  panel reports a live host  — host="已连接 SillyTavern"
+PASS  panel shows viewport metrics  — viewport="1264×805 · 桌面"
+PASS  capability contracts listed  — details=41
+PASS  world write capability appears in the panel
+PASS  world write permission appears in the panel
+PASS  permission section lists settings/chat/world writes  — host.chat.read, host.chat.write, host.prompt.inject, host.characters.manage, host.characters.write, host.chat.send, host.settings.write, host.worldinfo.manage, host.worldinfo.write, host.characters.manage, host.characters.write, host.chat.read, host.chat.send, host.chat.write, host.prompt.inject, host.settings.write, host.worldinfo.manage, host.worldinfo.write, host.characters.manage, host.characters.write, host.chat.read, host.chat.send, host.chat.write, host.prompt.inject, host.settings.write, host.worldinfo.manage, host.worldinfo.write, host.characters.manage, host.characters.write, host.chat.read, host.chat.send, host.chat.write, host.prompt.inject, host.settings.write, host.worldinfo.manage, host.worldinfo.write, host.characters.manage, host.characters.write, host.chat.read, host.chat.send, host.chat.write, host.prompt.inject, host.settings.write, host.worldinfo.manage, host.worldinfo.write, host.worldinfo.manage, host.worldinfo.write, host.characters.manage, host.characters.write, host.chat.read, host.chat.send, host.chat.write, host.prompt.inject, host.settings.write
+PASS  granted counter is rendered  — count="0"
+PASS  the settings entry button keeps an intrinsic width  — {"w":145,"h":44,"ws":"nowrap"}
+PASS  panel action buttons do not collapse vertically  — {"permission":{"w":102,"h":44,"ws":"normal"},"install":{"w":42,"h":28,"ws":"nowrap"}}
+PASS  the panel is split into collapsible sections  — [{"id":"extensions","open":false,"hasSummary":true},{"id":"host","open":false,"hasSummary":true},{"id":"permissions","open":false,"hasSummary":true},{"id":"events","open":false,"hasSummary":true},{"id":"capabilities","open":false,"hasSummary":true},{"id":"installer","open":true,"hasSummary":true},{"id":"scripts","open":true,"hasSummary":true},{"id":"external","open":false,"hasSummary":true}]
+PASS  installing and scripting stay open, long registries start collapsed  — [{"id":"extensions","open":false,"hasSummary":true},{"id":"host","open":false,"hasSummary":true},{"id":"permissions","open":false,"hasSummary":true},{"id":"events","open":false,"hasSummary":true},{"id":"capabilities","open":false,"hasSummary":true},{"id":"installer","open":true,"hasSummary":true},{"id":"scripts","open":true,"hasSummary":true},{"id":"external","open":false,"hasSummary":true}]
+PASS  a section toggle is persisted  — {"opened":true,"stored":{"installer":true,"scripts":true,"permissions":true},"closed":false,"storedAfter":{"installer":true,"scripts":true,"permissions":false}}
+PASS  rescan re-reads the index without a reload  — {"ids":["character-panel","hello-loom","local-importer","world-book-manager"],"problems":[]}
+PASS  editing a script loads its source into the form  — {"id":"script-loom-verify-bac4598d48f0-edit-script","filledMatches":true,"saveLabel":"保存修改","call":{"success":true,"data":"mixed?"},"count":1}
+PASS  saving the edit replaces the running script  — {"id":"script-loom-verify-bac4598d48f0-edit-script","filledMatches":true,"saveLabel":"保存修改","call":{"success":true,"data":"mixed?"},"count":1}
+PASS  a bundled package registers author, identity and content hash  — {"author":"loom","identityKey":"loom:hello-loom","contentHash":"fnv1a64:3d672977ff5c3cf3"}
+PASS  a capability can declare error codes and compatibility  — {"capability":{"id":"verify.declared","name":"Declared errors","description":"","input":null,"output":null,"permissions":[],"servicePermissions":[],"contractVersion":1,"effects":["unknown"],"hostCompatibility":"","errors":[{"code":"PERMISSION_DENIED","description":"needs a grant"}],"compatibility":{"since":"0.34.0","deprecated":false,"notes":"probe"}},"listed":{"errors":[{"code":"PERMISSION_DENIED","description":"needs a grant"}],"compatibility":{"since":"0.34.0","deprecated":false,"notes":"probe"}},"type":{"extensionId":"verify-metadata","id":"verify.note","name":"Verify note","description":"","schema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}},"typeGet":{"extensionId":"verify-metadata","id":"verify.note","name":"Verify note","description":"","schema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}},"typeCount":1,"removed":null}
+PASS  a data type registers with a stable identity and is removed with its owner  — {"capability":{"id":"verify.declared","name":"Declared errors","description":"","input":null,"output":null,"permissions":[],"servicePermissions":[],"contractVersion":1,"effects":["unknown"],"hostCompatibility":"","errors":[{"code":"PERMISSION_DENIED","description":"needs a grant"}],"compatibility":{"since":"0.34.0","deprecated":false,"notes":"probe"}},"listed":{"errors":[{"code":"PERMISSION_DENIED","description":"needs a grant"}],"compatibility":{"since":"0.34.0","deprecated":false,"notes":"probe"}},"type":{"extensionId":"verify-metadata","id":"verify.note","name":"Verify note","description":"","schema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}},"typeGet":{"extensionId":"verify-metadata","id":"verify.note","name":"Verify note","description":"","schema":{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}},"typeCount":1,"removed":null}
+PASS  prompt.set is denied without host.prompt.inject  — {"success":false,"error":{"code":"PERMISSION_DENIED","message":"The call chain lacks permissions required by loom-host:prompt.set.","details":{"caller":"verify-noperm","target":"loom-host","capabilityId":"prompt.set","missing":["host.prompt.inject"],"denied":[{"extensionId":"verify-noperm","missing":["host.prompt.inject"]}],"serviceMissing":[]}}}
+PASS  prompt.set stores the injection in the host prompt map  — {"set":{"success":true,"data":{"key":"main","position":"in_chat","depth":3,"role":"user","length":15}},"stored":{"value":"probe injection","position":1,"depth":3,"scan":false,"role":1,"filter":null},"listed":{"success":true,"data":[{"key":"main","position":"in_chat","depth":3,"role":"user","length":15,"preview":"probe injection"}]}}
+PASS  prompt.list reports only the caller's injections  — {"success":true,"data":[{"key":"main","position":"in_chat","depth":3,"role":"user","length":15,"preview":"probe injection"}]}
+PASS  prompt.clear removes the caller's injections  — {"cleared":{"success":true,"data":{"cleared":["main"]}},"afterClear":null,"afterUnregister":null,"remaining":[]}
+PASS  unregistering the owner removes its injections  — {"cleared":{"success":true,"data":{"cleared":["main"]}},"afterClear":null,"afterUnregister":null,"remaining":[]}
+PASS  the prompt filter strips blocks from a chat-completion prompt  — ["plain instructions","look at this  done","pointer  here"]
+PASS  the prompt filter strips blocks from a text-completion prompt  — "prefix  suffix"
+PASS  the filter counts what it did  — {"before":{"stripped":0,"scanned":0},"after":{"stripped":2,"scanned":2}}
+PASS  a stored block stays in the message but never reaches the prompt  — {"stored":"hud ⟦loom:hud⟧v=1⟦/loom⟧ tail","forwarded":"hud  tail"}
+PASS  a registered block renders as a live view inside the message  — {"count":1,"markerGone":true,"widgetText":"HUD hp=7","mounted":0,"listBlocks":["probe.hud"],"plainUntouched":true}
+PASS  re-rendering a message keeps exactly one widget  — {"widgets":1,"text":"HUD hp=8"}
+PASS  an unknown kind is hidden rather than shown as raw syntax  — {"markerGone":true,"hidden":true}
+PASS  unregistering the block owner removes its widgets  — {"widgets":0,"blocks":0}
+PASS  a view mounts into a native SillyTavern panel slot  — {"mounted":true,"inHost":true,"hostExtension":"verify-slot","text":"loom slot probe","listed":[{"extensionId":"verify-slot","slot":"settings","selector":"#extensions_settings"}]}
+PASS  slot views are removed on unmount and on unregister  — {"removed":true,"afterUnmount":0,"afterUnregister":0}
+PASS  an unknown slot is rejected  — {"threw":true,"message":"Unknown UI slot \"not-a-slot\". Known slots: settings, settings2, menu, leftNav, panel"}
+PASS  an external registration waits for the user  — {"result":{"id":"verify-external","status":"pending"},"registered":false,"listed":[{"id":"verify-external","name":"External Probe","version":"2.0.0","author":"third-party","description":"self-registered","permissions":["host.chat.read"],"status":"pending","registered":false,"error":""}],"promptVisible":true}
+PASS  approving registers the external extension and asks for its permissions  — {"wasFound":true,"registered":true,"origin":"external","status":"approved","pendingPermission":true,"promptHidden":true}
+PASS  denying keeps the extension out and blocks a re-request  — {"wasFound":true,"status":"denied","registered":false,"threw":true}
+PASS  clearing the record forgets the external extension  — {"listed":0,"registered":false}
+PASS  worlds.list works against live data  — 1 worlds
+PASS  characters.list works against live data  — 2 characters
+PASS  characters.list maps names and avatars only  — {"name":"Seraphina","avatar":"default_Seraphina.png"}
+PASS  characters.get reads a live card  — Seraphina
+PASS  characters.get does not leak card internals  — name,avatar,description,personality,scenario,firstMessage,exampleMessages,creatorNotes,tags
+PASS  context.snapshot reports the live session  — messages=1, char=__loom_verify_bac4598d48f0_context__
+PASS  viewport.get reports real dimensions  — 1264×805
+PASS  omitted input is treated as null  — ok
+PASS  worlds.entries reads a live world book  — Eldoria: 4 entries
+PASS  world entry mapping keeps identity and content  — uid=0, keys=4, content=1551
+PASS  chat.messages is denied without a grant  — PERMISSION_DENIED
+PASS  world write is denied without a grant  — PERMISSION_DENIED
+PASS  panel toggle flips the grant  — {"found":true,"before":false,"after":true}
+PASS  grant is persisted to SillyTavern settings  — [{"extensionId":"loom-ui","permissions":["host.settings.write"]}]
+PASS  chat.messages runs once granted  — 1 messages, page 1
+PASS  granted world write reaches the host and reports a missing world  — WORLD_NOT_FOUND
+PASS  compact permission reminder appears without granting
+PASS  management reminder opens the requesting extension and stops overlaying the panel  — {"found":true,"open":true,"text":"\n                \n                    Verify Probe\n                    已授权 1/2 · 待处理 1\n                    已注册\n                \n                verify-probe\n                \n                    \n                        授权所列权限\n                        撤销所列权限\n                    \n                    \n        \n            \n                host.chat.read\n                已授权\n                撤销\n            \n            已有授权\n            \n            调用这些能力时需要：loom-host:chat.messages\n        \n    \n        \n            \n                host.worldinfo.write\n                未授权 · 待处理\n                授权\n            \n            待处理申请\n            申请原因：验证用请求\n            调用这些能力时需要：loom-host:worlds.entry.create、loom-host:worlds.entry.remove、loom-host:worlds.entry.update\n        \n    \n                \n                \n                    \n                        其他能力权限（高级）\n                        以下来自能力目录，仅在此扩展需要调用相关能力时手动授权；不在所列权限批量操作范围内。\n                        \n        \n            \n                host.characters.manage\n                未授权\n                授权\n            \n            \n            \n            调用这些能力时需要：loom-host:characters.create、loom-host:characters.remove\n        \n    \n        \n            \n                host.characters.write\n                未授权\n                授权\n            \n            \n            \n            调用这些能力时需要：loom-host:characters.update\n        \n    \n        \n            \n                host.chat.send\n                未授权\n                授权\n            \n            \n            \n            调用这些能力时需要：loom-host:chat.send\n        \n    \n        \n            \n                host.chat.write\n                未授权\n                授权\n            \n            \n            \n            调用这些能力时需要：loom-host:chat.append、loom-host:chat.delete、loom-host:chat.edit、loom-host:chat.input.set\n        \n    \n        \n            \n                host.prompt.inject\n                未授权\n                授权\n            \n            \n            \n            调用这些能力时需要：loom-host:prompt.clear、loom-host:prompt.list、loom-host:prompt.set\n        \n    \n        \n            \n                host.settings.write\n                未授权\n                授权\n            \n            \n            \n            调用这些能力时需要：loom-host:settings.remove、loom-host:settings.set\n        \n    \n        \n            \n                host.worldinfo.manage\n                未授权\n                授权\n            \n            \n            \n            调用这些能力时需要：loom-host:worlds.create、loom-host:worlds.import、loom-host:worlds.remove、loom-host:worlds.rename、loom-host:worlds.selection.set\n        \n    \n                    \n                \n            ","overlayHidden":true}
+PASS  permission group explains the reason
+PASS  permission group names the declaring capability
+PASS  approval through the extension group grants and retires the pending request  — {"found":true,"granted":true,"requests":0}
+PASS  denying a grouped reminder leaves the permission unheld  — {"found":true,"granted":false}
+PASS  denial leaves no open probe request  — probe requests=0
+PASS  loadExtension registers without activating  — {"id":"verify-lifecycle","name":"Verify Lifecycle","version":"9.9.9","state":"loaded","entry":null,"dependencies":["loom-host"],"missingDependencies":[],"permissions":["host.chat.read"],"error":null}
+PASS  activateExtension runs the hook and becomes active  — "active"
+PASS  panel lists the loaded extension with its state
+PASS  declared manifest permission raised a consent request  — [{"id":"perm-9","extensionId":"verify-lifecycle","permission":"host.chat.read","reason":"扩展 Verify Lifecycle 在清单中声明了该权限","requestedAt":1797367787857}]
+PASS  activation is blocked when a dependency is inactive  — DEPENDENCY_MISSING
+PASS  unloadExtension deactivates and unregisters  — {"registered":false,"activated":false}
+PASS  new components mount in a real browser  — {"hasTabs":true,"hasModal":true}
+PASS  image component rejects unsafe protocols  — rejected
+PASS  serializeView round-trips without handlers  — {"hasOn":false,"cloneText":"verify-uiABpanel-apanel-bconfirm×bodyOne","same":true}
+PASS  tabs click reports intent without selecting  — {"selected":"false","visible":false}
+PASS  tabs selection follows the declared active prop  — {"selected":"true","visible":true}
+PASS  tabs update keeps the same DOM nodes
+PASS  setProps updates the same DOM node without a rebuild  — {"same":true,"text":"verify-ui-updated"}
+PASS  verification views cleaned up
+PASS  component listeners work while mounted  — before=1
+PASS  onCleanup releases document listeners on destroy  — after=1
+PASS  modal moves focus into the dialog on open
+PASS  modal closes on a document-level Escape  — closed=1
+PASS  closing the modal restores focus to the opener
+PASS  destroying the modal removes its document listener  — {"focusedInside":true,"closedByEscape":1,"closedAfterDestroy":1,"restored":true,"stillClosed":true}
+PASS  keyed reorder reuses the same elements  — {"identity":true,"focusKept":true,"values":"CAB","inserted":true}
+PASS  keyed reorder keeps focus in the moved element
+PASS  keyed reorder applies the new order  — values=CAB
+PASS  keyed insert leaves neighbours untouched
+PASS  composition probe returns live-browser checks
+PASS  compositions: declarative bind and nested component references mount  — {"first":"saved A","second":"saved B","button":"Action A"}
+PASS  compositions: declared event forwarding reaches the consumer node  — [{"event":"changed","payload":{"value":"draft alpha A"},"path":[],"viewId":"verify-composition-bac4598d48f0-eaf0f2cdbd-first","extensionId":"verify-composition-bac4598d48f0-eaf0f2cdbd-consumer"}]
+PASS  compositions: local hooks receive resolved data and emit through the existing hook context  — {"hooks":[{"event":"click","label":"Action A","tag":"data A"}],"acted":[{"label":"Action A","tag":"data A"}]}
+PASS  compositions: each mounted composite owns a distinct scope token and style resource  — {"outerTokens":["loom-composite-scope-1","loom-composite-scope-3"],"innerTokens":["loom-composite-scope-2","loom-composite-scope-4"]}
+PASS  compositions: computed non-inherited CSS is scoped and leaves external matching nodes unchanged  — {"outer":["rgb(21, 87, 155)","rgb(21, 87, 155)"],"outside":"rgb(67, 78, 89)"}
+PASS  compositions: empty inner CSS stops outer important rules before inline inner styles  — {"inner":["rgb(34, 45, 56)","rgb(34, 45, 56)"],"expectedInline":"rgb(34, 45, 56)","outerImportant":"rgb(21, 87, 155)"}
+PASS  compositions: structure hot edit preserves both input identities, drafts, focus and selection  — {"same":true,"drafts":true,"selection":true,"focus":true}
+PASS  compositions: CSS hot edit preserves both editors and applies the new actual cascade  — {"same":true,"drafts":true,"selection":true,"focus":true,"outer":["rgb(123, 67, 89)","rgb(123, 67, 89)"],"inner":["rgb(34, 45, 56)","rgb(34, 45, 56)"]}
+PASS  compositions: nested composition CSS edits independently of its parent  — {"outer":["rgb(123, 67, 89)","rgb(123, 67, 89)"],"inner":["rgb(70, 80, 90)","rgb(70, 80, 90)"],"outside":"rgb(67, 78, 89)"}
+PASS  compositions: destroying one instance removes only its own styles  — {"disposableTokens":["loom-composite-scope-5","loom-composite-scope-6"],"surviving":4}
+PASS  compositions: removing outer CSS deletes each instance style and retains nested boundaries  — {"outer":["rgb(91, 92, 93)","rgb(91, 92, 93)"],"inner":["rgb(70, 80, 90)","rgb(70, 80, 90)"]}
+PASS  compositions: removing inner CSS leaves no instance style resources  — {"remainingStyles":0}
+PASS  compositions: exported JSON saves through public Core state without embedding live behavior  — {"kind":"loom.composite","schemaVersion":1,"stateKeys":["component"],"mode":"structure"}
+PASS  compositions: resource import requires explicit local hook rebinding  — {"rejected":true,"error":"Missing local composite hook: localAction"}
+PASS  compositions: saved JSON imports as a new component with rebound hooks and data  — {"hooks":[{"event":"click","label":"Imported action","tag":"import data"}],"events":[{"label":"Imported action","tag":"import data","rebound":true}]}
+PASS  compositions: invalid resource, CSS, cycle and ownership edits fail before replacing the definition  — {"invalidStructure":{"rejected":true,"error":"Unknown component: verify-composition-bac4598d48f0-eaf0f2cdbd-unknown (at structure)."},"invalidCss":{"rejected":true,"error":"Unsupported composite CSS at-rule: @import"},"invalidImport":{"rejected":true,"error":"Composite resource.structure.children.0.props.callback must contain only JSON values."},"cycle":{"rejected":true,"error":"Circular composite reference: verify-composition-bac4598d48f0-eaf0f2cdbd-panel -> verify-composition-bac4598d48f0-eaf0f2cdbd-dependent -> verify-composition-bac4598d48f0-eaf0f2cdbd-panel"},"wrongOwner":{"rejected":true,"error":"Only the owning extension may edit composite: verify-composition-bac4598d48f0-eaf0f2cdbd-panel"}}
+PASS  compositions: rejected changes retain old editors, live hooks, CSS resources and computed styles  — {"same":true,"drafts":true,"selection":true,"focus":true,"hooks":2,"forwarded":2}
+PASS  compositions: real CSSOM accepts quoted and unquoted URL data containing at signs
+PASS  compositions: real CSSOM accepts a valid nested rule followed by its parent declaration  — {"rejected":false,"error":""}
+PASS  compositions: provider unload removes nested views and styles inside consumer-owned roots  — {"nestedBefore":4,"stylesBefore":4,"nestedAfter":0,"stylesAfter":0,"mountedSwatches":8,"cleanedSwatches":8,"cleanupErrors":[]}
+PASS  compositions: independent consumer view handles remain safely destroyable after provider unload
+PASS  compositions: net cleanup releases every probe owner, view, component, style and scope marker  — {"cleanupErrors":[],"views":[],"components":[],"owners":[],"styles":[],"scopes":0,"mountedSwatches":8,"cleanedSwatches":8}
+PASS  compositions: probe DOM is removed even after unexpected errors
+PASS  UI authoring: fixed example IDs and test owner have no collision  — {"ids":[],"owner":false}
+PASS  UI authoring: public facade exposes forExtension, nodes and paginate
+PASS  UI authoring: settings-form.js installs from absolute module URL as non-bundled  — {"entry":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/settings-form.js","state":{"id":"ui-example-settings","name":"Loom UI 示例：设置","version":"1.0.0","state":"active","entry":null,"dependencies":["loom-ui"],"missingDependencies":[],"permissions":[],"error":null},"installed":{"id":"ui-example-settings","entry":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/settings-form.js","bundled":false,"state":"active","name":"Loom UI 示例：设置","version":"1.0.0","author":"","permissions":[],"dependencies":[],"error":""},"url":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/settings-form.js"}
+PASS  UI authoring: search-list.js installs from absolute module URL as non-bundled  — {"entry":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/search-list.js","state":{"id":"ui-example-search","name":"Loom UI 示例：列表","version":"1.0.0","state":"active","entry":null,"dependencies":["loom-ui"],"missingDependencies":[],"permissions":[],"error":null},"installed":{"id":"ui-example-search","entry":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/search-list.js","bundled":false,"state":"active","name":"Loom UI 示例：列表","version":"1.0.0","author":"","permissions":[],"dependencies":[],"error":""},"url":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/search-list.js"}
+PASS  UI authoring: async-panel.js installs from absolute module URL as non-bundled  — {"entry":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/async-panel.js","state":{"id":"ui-example-async","name":"Loom UI 示例：异步","version":"1.0.0","state":"active","entry":null,"dependencies":["loom-ui"],"missingDependencies":[],"permissions":[],"error":null},"installed":{"id":"ui-example-async","entry":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/async-panel.js","bundled":false,"state":"active","name":"Loom UI 示例：异步","version":"1.0.0","author":"","permissions":[],"dependencies":[],"error":""},"url":"http://127.0.0.1:5819/scripts/extensions/third-party/Loom/examples/ui-authoring/async-panel.js"}
+PASS  UI authoring: empty required setting displays validation
+PASS  UI authoring: clicking field label focuses associated input
+PASS  UI authoring: real keyboard input, toggle and select update controls
+PASS  UI authoring: settings sample reload restores saved values
+PASS  UI authoring: search begins with 24 items and page size six
+PASS  UI authoring: search filters live to two pages and preserves input node/focus
+PASS  UI authoring: simulated composition preserves draft and confirms live value (not OS IME)  — {"draft":true,"focused":true,"value":"界面"}
+PASS  UI authoring: pagination advances
+PASS  UI authoring: empty query shows no-match feedback and input node remains
+PASS  UI authoring: readonly context.snapshot succeeds
+PASS  UI authoring: local async failure displays feedback
+PASS  UI authoring: busy action is disabled against repeat while cancel remains enabled  — {"wait":true,"cancel":false}
+PASS  UI authoring: cancel settles without late completion state
+PASS  UI authoring: styled example has no existing install collision
+PASS  UI authoring: styled HTML example updates bound title without replacing embedded input
+PASS  UI authoring: styled example button changes component CSS variable appearance  — {"cold":"rgb(135, 191, 255)","warm":"rgb(255, 189, 135)"}
+PASS  UI authoring: 390px controls reach 44px and have no horizontal overflow  — [{"sel":"[data-loom-app=\"ui-example-settings.settings\"]","right":361,"client":379,"scroll":379,"controls":[[317,44],[317,44],[317,44],[86,44],[131,44]]},{"sel":"[data-loom-app=\"ui-example-search.search\"]","right":361,"client":379,"scroll":379,"controls":[[317,44],[71,44],[71,44]]},{"sel":"[data-loom-app=\"ui-example-async.async\"]","right":361,"client":379,"scroll":379,"controls":[[116,44],[86,44],[116,44],[86,44]]}]
+PASS  UI authoring: facade node helpers, independent instances and mount wait/cancel states  — {"one":"verify-ui-authoring-bac4598d48f0.one","two":"verify-ui-authoring-bac4598d48f0.two","distinct":true,"statuses":["mounted","mounted"],"waiting":"waiting","cancelled":"disposed","nodes":true}
+PASS  UI authoring: waiting app mounts after target appears
+PASS  UI authoring: old scope expires after unregister and does not revive on re-register  — {"gone":true,"first":"UI_SCOPE_DISPOSED","second":"UI_SCOPE_DISPOSED"}
+PASS  UI authoring: cleanup removes only this run installs and persisted state  — {"errors":[],"installed":[],"runtime":[],"state":[]}
+PASS  UI styling: run-owned extension and DOM IDs do not collide
+PASS  UI styling: consumer mounts two instances of provider HTML component  — {"status":["mounted","mounted"],"count":2}
+PASS  UI styling: instance IDs and labels are local; app CSS stops at nested template scope  — [{"id":"loom-html-2-entry","label":true,"outside":"rgb(101, 12, 13)","inside":"rgb(17, 34, 51)"},{"id":"loom-html-3-entry","label":true,"outside":"rgb(14, 102, 15)","inside":"rgb(17, 34, 51)"}]
+PASS  UI styling: coordinate label click focuses second instance only
+PASS  UI styling: coordinate clicks and keyboard update only first instance
+PASS  UI styling: text binding escapes markup  — {"text":"<img src=x onerror=alert(1)> & text","children":0}
+PASS  UI styling: embedded Loom child input updates in place
+PASS  UI styling: class/style updates preserve same template input, draft, focus and selection  — {"same":true,"focus":true,"value":"uncommitted draft","start":3,"end":7,"cls":"loom-html new-class","variable":"after"}
+PASS  UI styling: later sibling update throw rolls back whole tree, state, styles, draft and focus  — {"error":"Error: intentional styling rollback","sameHtml":true,"beforeHtml":"<div class=\"loom-app\" data-loom-app=\"verify-style-consumer-bac4598d48f0.one\" data-loom-scope=\"loom-composite-scope-18\"><div class=\"loom-column\" data-loom-component=\"column\" data-loom-path=\"\" style=\"gap: 8px;\"><div class=\"loom-text loom-text-body loom-tone-default outside shared\" data-loom-component=\"text\" data-loom-path=\"0\">outside</div><div class=\"loom-html new-class\" data-loom-scope=\"loom-composite-scope-19\" data-loom-component=\"verify-style-provider-bac4598d48f0.card\" data-loom-path=\"1\" style=\"--probe: after; border-top-width: 5px; border-top-style: solid;\"><article class=\"template-card\"><h3 class=\"shared\" data-loom-text=\"title\">&lt;img src=x onerror=alert(1)&gt; &amp; text</h3><label for=\"loom-html-2-entry\">Template name</label><input id=\"loom-html-2-entry\" class=\"entry\" data-loom-value=\"value\" data-loom-on-input=\"edit\"><input class=\"check\" type=\"checkbox\" data-loom-checked=\"checked\" data-loom-on-change=\"toggle\"><button class=\"tap\" data-loom-on-click=\"tap\" type=\"button\">Template action</button><div data-loom-children=\"\"><input class=\"loom-input text_pole child-input\" type=\"text\" placeholder=\"\" data-loom-component=\"input\" data-loom-path=\"1.0\"><div class=\"loom-text loom-text-body loom-tone-default child-text\" data-loom-component=\"text\" data-loom-path=\"1.1\">nested child:1</div></div></article></div><span data-loom-component=\"verify-style-consumer-bac4598d48f0.bomb\" data-loom-path=\"2\"></span></div></div><div class=\"loom-app\" data-loom-app=\"verify-style-consumer-bac4598d48f0.two\" data-loom-scope=\"loom-composite-scope-20\"><div class=\"loom-column\" data-loom-component=\"column\" data-loom-path=\"\" style=\"gap: 8px;\"><div class=\"loom-text loom-text-body loom-tone-default outside shared\" data-loom-component=\"text\" data-loom-path=\"0\">outside</div><div class=\"loom-html old-class\" data-loom-scope=\"loom-composite-scope-21\" data-loom-component=\"verify-style-provider-bac4598d48f0.card\" data-loom-path=\"1\" style=\"--probe: before; border-top-width: 2px; border-top-style: solid;\"><article class=\"template-card\"><h3 class=\"shared\" data-loom-text=\"title\">two</h3><label for=\"loom-html-3-entry\">Template name</label><input id=\"loom-html-3-entry\" class=\"entry\" data-loom-value=\"value\" data-loom-on-input=\"edit\"><input class=\"check\" type=\"checkbox\" data-loom-checked=\"checked\" data-loom-on-change=\"toggle\"><button class=\"tap\" data-loom-on-click=\"tap\" type=\"button\">Template action</button><div data-loom-children=\"\"><input class=\"loom-input text_pole child-input\" type=\"text\" placeholder=\"\" data-loom-component=\"input\" data-loom-path=\"1.0\"><div class=\"loom-text loom-text-body loom-tone-default child-text\" data-loom-component=\"text\" data-loom-path=\"1.1\">:0</div></div></article></div><span data-loom-component=\"verify-style-consumer-bac4598d48f0.bomb\" data-loom-path=\"2\"></span></div></div>","afterHtml":"<div class=\"loom-app\" data-loom-app=\"verify-style-consumer-bac4598d48f0.one\" data-loom-scope=\"loom-composite-scope-18\"><div class=\"loom-column\" data-loom-component=\"column\" data-loom-path=\"\" style=\"gap: 8px;\"><div class=\"loom-text loom-text-body loom-tone-default outside shared\" data-loom-component=\"text\" data-loom-path=\"0\">outside</div><div class=\"loom-html new-class\" data-loom-scope=\"loom-composite-scope-19\" data-loom-component=\"verify-style-provider-bac4598d48f0.card\" data-loom-path=\"1\" style=\"--probe: after; border-top-width: 5px; border-top-style: solid;\"><article class=\"template-card\"><h3 class=\"shared\" data-loom-text=\"title\">&lt;img src=x onerror=alert(1)&gt; &amp; text</h3><label for=\"loom-html-2-entry\">Template name</label><input id=\"loom-html-2-entry\" class=\"entry\" data-loom-value=\"value\" data-loom-on-input=\"edit\"><input class=\"check\" type=\"checkbox\" data-loom-checked=\"checked\" data-loom-on-change=\"toggle\"><button class=\"tap\" data-loom-on-click=\"tap\" type=\"button\">Template action</button><div data-loom-children=\"\"><input class=\"loom-input text_pole child-input\" type=\"text\" placeholder=\"\" data-loom-component=\"input\" data-loom-path=\"1.0\"><div class=\"loom-text loom-text-body loom-tone-default child-text\" data-loom-component=\"text\" data-loom-path=\"1.1\">nested child:1</div></div></article></div><span data-loom-component=\"verify-style-consumer-bac4598d48f0.bomb\" data-loom-path=\"2\"></span></div></div><div class=\"loom-app\" data-loom-app=\"verify-style-consumer-bac4598d48f0.two\" data-loom-scope=\"loom-composite-scope-20\"><div class=\"loom-column\" data-loom-component=\"column\" data-loom-path=\"\" style=\"gap: 8px;\"><div class=\"loom-text loom-text-body loom-tone-default outside shared\" data-loom-component=\"text\" data-loom-path=\"0\">outside</div><div class=\"loom-html old-class\" data-loom-scope=\"loom-composite-scope-21\" data-loom-component=\"verify-style-provider-bac4598d48f0.card\" data-loom-path=\"1\" style=\"--probe: before; border-top-width: 2px; border-top-style: solid;\"><article class=\"template-card\"><h3 class=\"shared\" data-loom-text=\"title\">two</h3><label for=\"loom-html-3-entry\">Template name</label><input id=\"loom-html-3-entry\" class=\"entry\" data-loom-value=\"value\" data-loom-on-input=\"edit\"><input class=\"check\" type=\"checkbox\" data-loom-checked=\"checked\" data-loom-on-change=\"toggle\"><button class=\"tap\" data-loom-on-click=\"tap\" type=\"button\">Template action</button><div data-loom-children=\"\"><input class=\"loom-input text_pole child-input\" type=\"text\" placeholder=\"\" data-loom-component=\"input\" data-loom-path=\"1.0\"><div class=\"loom-text loom-text-body loom-tone-default child-text\" data-loom-component=\"text\" data-loom-path=\"1.1\">:0</div></div></article></div><span data-loom-component=\"verify-style-consumer-bac4598d48f0.bomb\" data-loom-path=\"2\"></span></div></div>","value":"uncommitted draft","focus":true,"start":3,"end":7,"state":{"title":"<img src=x onerror=alert(1)> & text","value":"<img src=x onerror=alert(1)> & text","checked":true,"count":1,"child":"nested child","fail":false,"mode":1}}
+PASS  UI styling: removing class/style clears managed values and retains component class
+PASS  UI styling: synthetic composition keeps draft and emits once on commit (not OS IME)  — {"draft":true,"value":"组合","events":1,"focus":true}
+PASS  UI styling: 390px responsive CSS applies without horizontal overflow  — {"width":390,"right":382,"scroll":363,"client":363,"padding":"3px","controls":[{"height":44,"right":339.234375},{"height":44,"right":147.3125},{"height":44,"right":339.234375},{"height":44,"right":147.3125}]}
+PASS  UI styling: provider unload releases CSS/listeners, retains consumer children and rejects template updates  — {"listeners":true,"children":true,"templates":2,"stylesGone":true,"rejected":true}
+PASS  UI styling: finally removes only run-owned extensions, target and all styles  — {"errors":[],"styles":[],"extensions":[],"host":false}
+PASS  importExtension loads and activates a module manifest  — {"state":"active","id":"verify-imported","activated":true,"listed":true,"version":"3.2.1"}
+PASS  imported extension appears in the state list with its version
+PASS  a broken module is reported, not thrown  — {"state":"failed","code":"IMPORT_FAILED"}
+PASS  startExtensions runs dependencies first  — ["base","dependent"]
+PASS  startExtensions reports failures without aborting  — {"order":["base","dependent"],"failed":["verify-start-broken"],"activated":7}
+PASS  extension state is written into the reserved store  — {"counter":5,"nested":{"list":[1,2]}}
+PASS  non-cloneable state stays in memory but is not persisted  — {"counter":5,"fn":"function"}
+PASS  deleting the last state key drops the persisted namespace  — "missing"
+PASS  chat.append is denied without host.chat.write  — PERMISSION_DENIED
+PASS  a denied chat.append leaves the open chat untouched  — before=1, after=1
+PASS  the host exposes a system-message writer
+PASS  chat.append real write path  — verified on the scratch chat in the chat-mutation probe (the user chat is never written)
+PASS  worlds.remove refuses without an exact confirmation  — CONFIRMATION_REQUIRED
+PASS  worlds.create makes a real world book  — {"name":"__loom_verify_bac4598d48f0_scratch__","created":true}
+PASS  the created book is listed by the host  — __loom_verify_bac4598d48f0_scratch__
+PASS  worlds.entry.create writes a real entry  — uid=0
+PASS  the created entry is readable back from the host  — {"uid":"0","comment":"验证条目","keys":["验证"],"secondaryKeys":[],"content":"第一版","enabled":tru
+PASS  worlds.entry.update writes through  — {"name":"__loom_verify_bac4598d48f0_scratch__","uid":"0","updated":["content","enabled"]}
+PASS  the update is persisted and enabled maps to disable  — {"uid":"0","comment":"验证条目","keys":["验证"],"secondaryKeys":[],"content":"第二版","enabled":fal
+PASS  worlds.entry.remove deletes the entry  — {"name":"__loom_verify_bac4598d48f0_scratch__","uid":"0","removed":true}
+PASS  the removed entry is gone from the book
+PASS  worlds.remove deletes the whole book  — {"name":"__loom_verify_bac4598d48f0_scratch__","removed":true}
+PASS  the deleted book is gone from the host list
+PASS  source book with one entry is ready for export  — {"book":true,"entry":true,"uid":0}
+PASS  worlds.export returns the full book data  — {"entries":1}
+PASS  worlds.import creates the copy  — {"name":"__loom_verify_bac4598d48f0_copy__","entries":1,"created":true}
+PASS  the imported copy carries the same entry content  — {"uid":"0","comment":"src","keys":["k1"],"secondaryKeys":[],"content":"exported content","enabled":true,"const
+PASS  the export/import probe cleans up both books  — {"copy":true,"source":true}
+PASS  a recreated book starts empty and is removed again  — {"created":true,"entries":0,"removed":true}
+PASS  mutating probes use the run-owned conversation
+PASS  rename probe book is ready  — {"created":true,"entry":true,"entryError":null,"selectionReady":true}
+PASS  a globally activated book is refused instead of renamed  — {"code":"WORLD_IN_USE","selection":true}
+PASS  worlds.rename renames the book and migrates bindings  — {"from":"__loom_verify_bac4598d48f0_rename_src__","to":"__loom_verify_bac4598d48f0_rename_dst__","migrated":["chat","persona"]}
+PASS  the old name is gone and the new one is listed  — {"oldGone":true,"newListed":true,"contents":["rename me"],"chatBinding":"__loom_verify_bac4598d48f0_rename_dst__","personaBinding":"__loom_verify_bac4598d48f0_rename_dst__","selected":[]}
+PASS  the entry content survived the rename  — ["rename me"]
+PASS  bindings point at the new name  — {"chat":"__loom_verify_bac4598d48f0_rename_dst__","persona":"__loom_verify_bac4598d48f0_rename_dst__"}
+PASS  rename probe cleans up after itself  — {"removed":true,"stillListed":false}
+PASS  the linked scratch book and card are ready  — {"book":true,"card":true,"link":true,"avatar":"__loom_verify_bac4598d48f0_rename_link_card__.png","bound":true}
+PASS  a bound card blocks the rename by default  — {"code":"WORLD_IN_USE","message":"A character card is bound to this world book; pass migrateCards: true to rewrite those links.","details":{"characters":["__loom_verify_bac4598d48f0_rename_link_card__"],"hint":"migrateCards"}}
+PASS  migrateCards rewrites the card link and renames the book  — {"from":"__loom_verify_bac4598d48f0_rename_link_src__","to":"__loom_verify_bac4598d48f0_rename_link_dst__","migrated":["cards"]}
+PASS  the card now points at the new name  — {"cardWorld":"__loom_verify_bac4598d48f0_rename_link_dst__","oldListed":false,"newListed":true}
+PASS  the old book is gone and the new one listed  — {"cardWorld":"__loom_verify_bac4598d48f0_rename_link_dst__","oldListed":false,"newListed":true}
+PASS  the bundled index is served and lists hello-loom  — {"indexed":true}
+PASS  the bundled extension is active and its capability runs  — {"state":"active","call":{"success":true,"data":{"message":"Hello, Loom!","calls":1}}}
+PASS  the panel has an install section listing the bundled extension
+PASS  a user-installed module loads and is remembered  — {"entry":"data:text/javascript,export%20default%20%7B%20id%3A%20%22verify-installed%22%2C%20name%3A%20%22Installed%20Probe%22%20%7D%3B","stored":[{"id":"verify-installed","name":"Installed Probe","version":"0.1.0","entry":"data:text/javascript,export%20default%20%7B%20id%3A%20%22verify-installed%22%2C%20name%3A%20%22Installed%20Probe%22%20%7D%3B","bundled":false}],"state":"active"}
+PASS  the install record is flushed to host settings

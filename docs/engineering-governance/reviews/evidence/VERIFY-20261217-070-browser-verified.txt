@@ -1,0 +1,62 @@
+PASS old disabled local-importer preference does not disable built-in service
+PASS local importer: help button opens a focused instruction dialog
+PASS local importer: help backdrop closes and restores focus
+PASS local importer: built-in manager mounts inputs without an optional extension
+PASS local importer: root-file chooser is a separate native multiple input with package guidance
+PASS local importer: run-owned package IDs do not collide with existing sources
+PASS local importer: import options start collapsed while the ZIP shortcut stays compact on desktop
+PASS local importer: malformed ZIP is rejected in preview without executing code
+PASS local importer: crc ZIP is rejected in preview without executing code
+PASS local importer: missing ZIP is rejected in preview without executing code
+PASS local importer: conflict ZIP is rejected in preview without executing code
+PASS local importer: computed ZIP is rejected in preview without executing code
+PASS local importer: 390px importer fits the viewport and all three chooser targets are at least 44px
+PASS local importer: wrapped deflated ZIP previews manifest, files and fingerprint without executing
+PASS local importer: ZIP chooser follows the native input change chain
+PASS local importer: explicit ZIP install activates the ordinary provider
+PASS local importer: relative cyclic modules and new URL asset execute through the public capability
+PASS local importer: ZIP variable paths fetch from the owning module at runtime
+PASS local importer: ZIP template and concatenated new URL paths are fetchable
+PASS local importer: nested submodule literal and computed parent paths fetch package resources
+PASS local importer: literal and computed binary URLs preserve exact non-text bytes
+PASS local importer: literal and computed JavaScript resource URLs expose the original module bytes
+PASS local importer: a second call resolves changed runtime paths without replacing static assets
+PASS local importer: 390px entry-only selection explains the missing manifest without executing or installing
+PASS local importer: entry-only rejection follows a trusted native file-input change
+PASS local importer: 390px native root-file selection previews manifest and entry without running them
+PASS local importer: 390px directory input with lost relative paths gives actionable ZIP guidance without execution
+PASS local importer: 390px recovery guidance and chooser controls stay within the importer
+PASS local importer: root-file re-selection clears the directory error and still awaits explicit install
+PASS local importer: root-file multi-selection uses trusted CDP inputs with no directory paths
+PASS local importer: 390px explicit manifest-plus-entry install activates the root-file package exactly once
+PASS local importer: root-file installation persists both selected files as complete bytes
+PASS local importer: directory input previews a dependent package without executing it
+PASS local importer: explicit folder install activates the dependent caller
+PASS local importer: folder caller composes the ZIP provider using context.call
+PASS local importer: real IndexedDB commits complete package bytes and stable entries
+PASS local importer: temporary blob URLs never enter the URL installer list
+PASS local importer: page refresh restores dependent ZIP and folder packages in dependency order
+PASS local importer: page refresh retains persisted fingerprints and source bytes
+PASS local importer: 390px refresh restores variable, template, concatenated and parent-relative resources
+PASS local importer: refresh restores exact static and dynamic binary and JavaScript resource bytes
+PASS local importer: restored modules still resolve different resource paths on each runtime call
+PASS local importer: 390px refresh restores the native root-file package once from its saved bytes
+PASS local importer: same-ID update preview is explicit and has not evaluated v2
+PASS local importer: successful update replaces code and keeps business state and grants
+PASS local importer: update permanently invalidates the previous provider client
+PASS local importer: failed candidate is still unevaluated during preview
+PASS local importer: failed v3 activation restores the v2 runtime, record, state and grants
+PASS local importer: package reload uses the saved v2 bytes and restores its capability
+PASS local importer: a distinct account scope cannot read this account package records
+PASS local importer: the active importer holds one exclusive account lock and rejects a competing manager
+PASS local importer: disabling a local provider closes dependent capability availability
+PASS local importer: re-enabling the saved provider restores the dependent chain
+PASS local importer: importer disable releases the account lock and runtime while retaining packages
+PASS local importer: importer re-enable reacquires its session and restores packages, state and grants
+PASS local importer: panel removal cleans all run-owned package bytes, runtimes, business state and grants
+PASS local importer: only the verified run-owned temporary fixtures are removed
+PASS desktop ZIP button remains compact
+PASS real backdrop pointer closes help and leaves Loom open
+PASS Escape dismisses help before parent panel
+PASS touch view help fits viewport
+61/61 passed
