@@ -267,6 +267,7 @@
 @media (max-width: 600px), (pointer: coarse) {
     .loom_panel .menu_button, .loom_help_dialog button { min-height: 44px; min-width: 44px; }
     .loom_panel .loom_section > summary { min-height: 44px; box-sizing: border-box; }
+    .loom-import-tools details > summary { min-height: 44px; padding: 12px 0; box-sizing: border-box; }
 }
 
 .loom_status {

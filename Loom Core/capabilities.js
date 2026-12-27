@@ -25,7 +25,7 @@ const failure = (code, message, details) => ({
 const callError = (code, message) => Object.assign(new Error(message), { code });
 
 /** Copy JSON data without invoking accessors/toJSON or retaining live/shared objects. */
-function cloneData(value, code) {
+export function cloneData(value, code) {
     const ancestors = new Set();
     function copy(item, depth) {
         if (item === null || typeof item === 'string' || typeof item === 'boolean') return item;
@@ -97,6 +97,7 @@ export function createCapabilityExecutor(core) {
     }
 
     function invalidate(id, registration = core.getRegistration(id)) {
+        if (core.getRegistration(id) === registration) core.invalidateState(id);
         const token = lifetimes.get(id);
         const ownsGuard = registration && !invalidating.has(registration);
         if (ownsGuard) invalidating.add(registration);
@@ -342,6 +343,10 @@ export function createCapabilityExecutor(core) {
             signal: token.controller.signal,
             call: (target, capabilityId, input, options = {}) => execute(target, capabilityId, input, options, null, token),
             inspect: (target, capabilityId, options = {}) => inspect(target, capabilityId, options, token),
+            openVersionedState: (key, options) => {
+                requireCurrent();
+                return core.openVersionedState(owner, key, options, requireCurrent);
+            },
             getState: key => {
                 requireCurrent();
                 const value = core.getState(owner, key);

@@ -2,6 +2,8 @@
 
 | 主题/关键词 | 权威入口 | 最后核验 |
 |---|---|---|
+| 0.53.0 自有状态 / openVersionedState / ABA / IndexedDB 回执 / 织谱 | [指南](../guides/versioned-state.md)、[API](API_INDEX.md#versioned-owned-state-0530)、[示例](../../examples/versioned-state/preview.js)、[决定](decisions/ADR-20261226-014.md)、[验收](reviews/evidence/VERIFY-20261226-078.md)、[变更](history/recent/CHG-20261226-078.md) | 2026-12-26 |
+| 组件、数据、配置和事件索引 / 测试命令 | [汇总入口](API_INDEX.md)、[分册范围和验证](GOVERNANCE_CONFIG.md)、[架构](ARCHITECTURE.md) | 2026-12-26 |
 | 0.52.0 世界书管理器与角色面板独立仓库 | [世界书管理器](https://github.com/shayo-yoo/world-book-manager)、[角色面板](https://github.com/shayo-yoo/character-panel)、[设计](decisions/ADR-20261222-013.md)、[变更](history/recent/CHG-20261222-077.md) | 2026-12-22 |
 | 0.51.0 统一扩展安装管理 / 离线包进入本体列表 | [本地包指南](../guides/local-extension-import.md)、[设计](decisions/ADR-20261222-012.md)、[变更](history/recent/CHG-20261222-076.md)、[任务](history/tasks/TASK-20261221T142118416731Z-80e26e32/journal.md) | 2026-12-22 |
 | 世界书 0.7.1 / 条目读取与启动卡顿修复 | [指南](../guides/world-book-manager.md)、[变更](history/recent/CHG-20261221-074.md)、[任务](history/tasks/TASK-20261221T122329012967Z-18023975/journal.md) | 2026-12-21 |

@@ -8,5 +8,5 @@
     "lib": ["ES2022", "DOM"],
     "skipLibCheck": false
   },
-  "files": ["./loom-ui.d.ts", "./ui-authoring.typecheck.ts"]
+  "files": ["./loom-ui.d.ts", "./ui-authoring.typecheck.ts", "./owned-state.typecheck.ts"]
 }

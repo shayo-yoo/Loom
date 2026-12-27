@@ -1,3 +1,7 @@
+## [CHG-20261226-078](history/recent/CHG-20261226-078.md) — FEATURE / API / DATA / FIX / TEST / DOCS
+
+Loom 0.53.0 为扩展自有键提供同步条件提交和可选浏览器本地保存回执。覆盖旧接口、保留重载、异常保存、跨页竞争、旧版回退和织谱联验。
+
 ## [CHG-20261221-073](history/recent/CHG-20261221-073.md) — FEATURE / FIX / EXTENSION / UI / TEST / DOCS
 
 世界书管理器0.7.0：启停状态折叠分组、可调多条件排序、正文搜索与正则替换，并修复两个启停交互问题。

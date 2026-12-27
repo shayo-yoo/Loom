@@ -5,6 +5,8 @@ Generated directory; facts belong in PROJECT_STATE.md / TOPICS.md.
 
 | ID | 状态 | 标题 | 入口 |
 |---|---|---|---|
+| TASK-20261227T150609141339Z-792d8d82 | in_progress | 推送 Loom 0.53.0 并核对远端 main | [record](<history/tasks/TASK-20261227T150609141339Z-792d8d82/journal.md>) |
+| TASK-20261226T164119117662Z-7c848ba7 | done | 评估 LOOM-LB 织谱的扩展状态修订与持久化回执申请 | [record](<history/tasks/TASK-20261226T164119117662Z-7c848ba7/journal.md>) |
 | TASK-20261221T142118416731Z-80e26e32 | done | 统一本体扩展安装与离线包管理 | [record](<history/tasks/TASK-20261221T142118416731Z-80e26e32/journal.md>) |
 | TASK-20261221T122329012967Z-18023975 | done | 修复世界书条目读取与酒馆加载循环 | [record](<history/tasks/TASK-20261221T122329012967Z-18023975/journal.md>) |
 | TASK-20261221T114714312505Z-1fb79324 | done | 世界书状态分组、排序与正文批量编辑 | [record](<history/tasks/TASK-20261221T114714312505Z-1fb79324/journal.md>) |

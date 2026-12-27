@@ -1,0 +1,24 @@
+{
+  "id": "TASK-20261227T150609141339Z-792d8d82",
+  "title": "推送 Loom 0.53.0 并核对远端 main",
+  "goal": "用户授权推送当前版本。仅提交 CHG-20261226-078 对应的源码、接口、示例、测试、需求与验收记录。保留本地分发包和其他未跟踪项。检查暂存树、测试与远端 main，不强推。",
+  "tags": [
+    "git",
+    "release",
+    "0.53.0"
+  ],
+  "paths": [
+    "manifest.json",
+    "package.json",
+    "docs/engineering-governance/history/recent/CHG-20261226-078.md"
+  ],
+  "status": "in_progress",
+  "created": "2026-12-27T15:06:09.143339+00:00",
+  "updated": "2026-12-27T15:06:09.143339+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": null,
+  "summary_sha256": null
+}

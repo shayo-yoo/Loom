@@ -104,6 +104,10 @@ class Cdp {
 
     constructor(ws) {
         this.#ws = ws;
+        ws.addEventListener('close', () => {
+            for (const { reject } of this.#pending.values()) reject(new Error('Browser test connection closed'));
+            this.#pending.clear();
+        });
         ws.addEventListener('message', event => {
             const message = JSON.parse(event.data);
             if (message.id) {
@@ -163,12 +167,22 @@ class Cdp {
     }
 
     send(method, params = {}) {
+        if (this.#ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error('Browser test connection is unavailable'));
         const id = this.#nextId++;
-        const promise = new Promise((resolve, reject) => {
+        let timer;
+        return new Promise((resolve, reject) => {
+            // A stalled renderer can leave a navigation or evaluation unanswered
+            // even while the socket stays open. Do not hang past the probe budget.
+            timer = setTimeout(() => {
+                this.#ws.close();
+                reject(new Error(`Browser command timed out: ${method}`));
+            }, READY_TIMEOUT_MS);
             this.#pending.set(id, { resolve, reject });
+            this.#ws.send(JSON.stringify({ id, method, params }));
+        }).finally(() => {
+            clearTimeout(timer);
+            this.#pending.delete(id);
         });
-        this.#ws.send(JSON.stringify({ id, method, params }));
-        return promise;
     }
 
     close() {
@@ -216,6 +230,7 @@ class Cdp {
                 const value = await this.evaluate(expression);
                 if (value) return value;
             } catch (error) {
+                if (this.#ws.readyState !== WebSocket.OPEN) throw error;
                 lastError = error;
             }
             await sleep(200);
@@ -573,7 +588,7 @@ async function deleteScratchBook(cdp, name = SCRATCH_BOOK) {
 /** Export/import round-trip: a book is rebuilt from its own exported payload. */
 async function probeWorldExportImport(cdp) {
     await cdp.evaluate(`const Loom = window.Loom;
-        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) Loom.loadExtension({ id: 'verify-probe', name: 'Verify Probe' });
+        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
         for (const permission of ['host.worldinfo.write', 'host.worldinfo.manage']) {
             if (!Loom.checkPermission('verify-probe', permission)) Loom.grantPermission('verify-probe', permission);
         }
@@ -638,7 +653,7 @@ async function probeWorldExportImport(cdp) {
  */
 async function probeWorldWrite(cdp) {
     await cdp.evaluate(`const Loom = window.Loom;
-        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) Loom.loadExtension({ id: 'verify-probe', name: 'Verify Probe' });
+        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
         for (const permission of ['host.worldinfo.write', 'host.worldinfo.manage']) {
             if (!Loom.checkPermission('verify-probe', permission)) Loom.grantPermission('verify-probe', permission);
         }
@@ -1028,7 +1043,7 @@ async function probeChatWrite(cdp) {
     // is exercised on a scratch character's chat in `probeChatMutation`.
     const denied = await cdp.evaluate(`const Loom = window.Loom;
         if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
-            Loom.loadExtension({ id: 'verify-probe', name: 'Verify Probe' });
+            Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
         }
         if (Loom.checkPermission('verify-probe', 'host.chat.write')) Loom.revokePermission('verify-probe', 'host.chat.write');
         const context = window.SillyTavern.getContext();
@@ -1124,7 +1139,7 @@ async function probeChatMutation(cdp) {
     try {
         await cdp.evaluate(`const Loom = window.Loom;
             if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
-                Loom.loadExtension({ id: 'verify-probe', name: 'Verify Probe' });
+                Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
             }
             if (!Loom.checkPermission('verify-probe', 'host.chat.write')) {
                 Loom.grantPermission('verify-probe', 'host.chat.write');
@@ -1374,7 +1389,7 @@ async function probeCharacterWrite(cdp) {
 
         await cdp.evaluate(`const Loom = window.Loom;
             if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) {
-                Loom.loadExtension({ id: 'verify-probe', name: 'Browser verification probe' });
+                Loom.registerExtension({ id: 'verify-probe', name: 'Browser verification probe' });
             }
             if (!Loom.checkPermission('verify-probe', 'host.characters.write')) {
                 Loom.grantPermission('verify-probe', 'host.characters.write');
@@ -1670,7 +1685,7 @@ async function probePanelSections(cdp) {
     );
     const edited = await cdp.evaluate(`const id = await window.LoomUI.saveScript(${JSON.stringify(fixtureName('edit_script'))}, ${JSON.stringify(SCRIPT_SOURCE)});
         const loadRow = () => [...document.querySelectorAll('#loom_installer_list .loom_install_row')]
-            .find(row => row.textContent.includes(id));
+            .find(row => row.dataset.packageId === id);
         const button = label => [...(loadRow()?.querySelectorAll('button') ?? [])].find(item => item.textContent === label);
         button('编辑')?.click();
         await new Promise(resolve => setTimeout(resolve, 200));
@@ -2035,7 +2050,7 @@ async function probeBlockRendering(cdp) {
 
 async function probeWorldRename(cdp) {
     await cdp.evaluate(`const Loom = window.Loom;
-        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) Loom.loadExtension({ id: 'verify-probe', name: 'Verify Probe' });
+        if (!Loom.listExtensions().some(entry => entry.id === 'verify-probe')) Loom.registerExtension({ id: 'verify-probe', name: 'Verify Probe' });
         if (!Loom.checkPermission('verify-probe', 'host.worldinfo.manage')) Loom.grantPermission('verify-probe', 'host.worldinfo.manage');
         for (const name of [${JSON.stringify(RENAME_SRC)}, ${JSON.stringify(RENAME_DST)}]) {
             if (Loom.listExtensions().length && (window.SillyTavern.getContext().getWorldInfoNames?.() ?? []).includes(name)) {
@@ -2442,13 +2457,15 @@ async function probeMobileLayout(cdp) {
                 || Boolean(fallback && panel && panel.contains(fallback));
             const topAtCenter = center ? (center.id || center.className || center.tagName) : null;
             const topAtFallback = fallback ? (fallback.id || fallback.className || fallback.tagName) : null;
-            document.getElementById('loom_wbm_button')?.click();
-            await new Promise(resolve => setTimeout(resolve, 500));
-            const manager = document.getElementById('loom_wbm_panel');
-            const managerButton = document.getElementById('loom_wbm_button');
+            // Business panels ship independently. Exercise the built-in installer
+            // and its launcher, which are always present on a clean installation.
+            const manager = document.getElementById('loom_installer');
+            const managerButton = manager?.querySelector(':scope > summary');
+            if (!manager?.open) managerButton?.click();
+            managerButton?.scrollIntoView({ block: 'start', behavior: 'instant' });
             const managerRect = rect(manager);
             const managerButtonRect = rect(managerButton);
-            const offenders = [...document.querySelectorAll('#loom_panel *, #loom_wbm_panel *, #loom_consent *')]
+            const offenders = [...document.querySelectorAll('#loom_panel *, #loom_consent *')]
                 .filter(node => rect(node) && rect(node).right > window.innerWidth + 1)
                 .slice(0, 3)
                 .map(node => (node.id || node.className || node.tagName) + '@' + Math.round(rect(node).right));
@@ -2465,8 +2482,8 @@ async function probeMobileLayout(cdp) {
                 topAtFallback,
                 blockedBy: overlayNames,
                 managerWidth: Math.round(managerRect?.width ?? 0),
-                managerTop: Math.round(managerRect?.top ?? -1),
-                managerBottom: Math.round(managerRect?.bottom ?? -1),
+                managerOpen: manager?.open && Boolean(rect(manager.querySelector('#loom_installer_button'))?.height),
+                managerRight: Math.round(managerRect?.right ?? -1),
                 managerLeft: Math.round(managerRect?.left ?? 0),
                 managerButtonTop: Math.round(managerButtonRect?.top ?? -1),
                 managerButtonBottom: Math.round(managerButtonRect?.bottom ?? -1),
@@ -2481,9 +2498,9 @@ async function probeMobileLayout(cdp) {
         assertThat('the Loom panel fills the phone viewport and is hit-testable',
             mobile.panelHeight >= Math.round(mobile.innerHeight * 0.8) && mobile.panelTop === 0
             && mobile.panelInteractive === true,
-            JSON.stringify(mobile));        assertThat('the manager panel and launcher fit the phone viewport',
-            mobile.managerWidth > 0 && mobile.managerWidth <= 390 && mobile.managerLeft >= 0
-            && mobile.managerTop >= 0 && mobile.managerBottom <= mobile.innerHeight
+            JSON.stringify(mobile));
+        assertThat('the built-in installer fits the phone width and its summary is reachable',
+            mobile.managerOpen && mobile.managerWidth > 0 && mobile.managerRight <= mobile.innerWidth && mobile.managerLeft >= 0
             && mobile.managerButtonTop >= 0 && mobile.managerButtonBottom <= mobile.innerHeight,
             JSON.stringify(mobile));
         assertThat('tap targets stay usable on a narrow screen', mobile.toggleHeight <= 60, JSON.stringify(mobile));
@@ -2601,6 +2618,16 @@ function restoreProperty(target, source, key) {
 function restoredSettings(latest) {
     latest.extension_settings ??= {};
     restoreProperty(latest.extension_settings, settingsBaseline.extension_settings ?? {}, '__loom');
+    // ST creates tag and quick-reply entries when a character is selected.
+    // Restore only our avatars, preserving concurrent edits to other cards.
+    for (const [current, before] of [
+        [latest.tag_map, settingsBaseline.tag_map],
+        [latest.extension_settings.quickReplyV2?.characterConfigs,
+            settingsBaseline.extension_settings?.quickReplyV2?.characterConfigs],
+    ]) {
+        if (!current || typeof current !== 'object') continue;
+        for (const name of fixtureCharacters()) restoreProperty(current, before ?? {}, name + '.png');
+    }
     latest.power_user ??= {};
     restoreProperty(latest.power_user, settingsBaseline.power_user ?? {}, 'persona_description_lorebook');
     for (const key of ['world_info_settings', 'active_character', 'active_group']) restoreProperty(latest, settingsBaseline, key);
@@ -2656,6 +2683,9 @@ async function cleanup(cdp) {
         if (!saved) throw new Error('Host rejected restored settings.');
         const confirmed = await waitForFile(browserPaths.settingsFile, text => isDeepStrictEqual(JSON.parse(text), restored), 10_000);
         if (!confirmed) throw new Error('Restored settings were not confirmed on disk.');
+        const onDisk = readFileSync(dataAccess.guardFile(browserPaths.settingsFile), 'utf8');
+        assertThat('cleanup leaves no run-owned fixture references in ST settings',
+            !onDisk.includes('__loom_verify_' + RUN_ID + '_'));
     });
     for (const name of fixtureCharacters()) await attempt('cleanup chat ' + name, async () => {
         await dataAccess.removeChat(name);

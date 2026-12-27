@@ -1,0 +1,128 @@
+Loom 0.53.0 | Node 24.16.0 | ST 1.19.1 | 2026-12-26 UTC
+npm test (last 8 lines)
+ℹ tests 701
+ℹ suites 2
+ℹ pass 701
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3882.3464
+
+node --test "Loom Core/state-revisions.test.js"
+[Loom] 1 state value(s) of "revision-test" are not cloneable and were not persisted.
+✔ A01 legacy snapshot, reads, owner/key isolation and closed discovery (7.6087ms)
+✔ A02/A03 two clients, ABA, same-value writes and stale confirmations (1.2126ms)
+✔ A04 null, last-key removal, tombstone, legacy and capability writes share the ledger (2.3736ms)
+✔ A05 promotion detaches legacy aliases, input, output and stored copies, including special JSON keys (2.1863ms)
+✔ A05 malformed, non-JSON, inherited and accessor inputs have no effect (1.5297ms)
+✔ A06 account replacement rejects access, store changes and revoke invalidate saved handles (0.8405ms)
+✔ A06 failed load refuses enrollment, retry recovers original value without overwriting it (0.7017ms)
+✔ A06 only an explicit null or a snapshot dictionary can start a writable namespace (1.0398ms)
+✔ A06 preserving a partially read namespace cannot make it writable by refreshing the store (0.7913ms)
+✔ A06 a failed local read cannot pin a stale mirror across a successful retry (0.9874ms)
+✔ A05/B06 a retained checkpoint never shares a mutable value with the mirror store (1.6457ms)
+✔ A06 a legacy write interrupted by a retained reload cannot mutate the new registration (0.3554ms)
+✔ A06 detaching a store cannot bypass the live or retained account boundary (0.4049ms)
+✔ A06 a reentrant legacy getter cannot overwrite a newer snapshot or resurrect an unregistered owner (0.3577ms)
+✔ B06 refreshing the same store keeps live revisions, pending saves and tombstones ahead of stale snapshots (10.5389ms)
+✔ B06 a retained owner keeps its browser writer across detach and reattach, but never transfers it to a new store (1.3972ms)
+✔ B06 missing or malformed local load results cannot turn a stale mirror into a writable versioned key (1.2664ms)
+✔ A06 a settings switch inside legacy cloning cannot copy the snapshot to another account (0.4995ms)
+✔ A06 a failed activation cannot enroll a legacy key or persist a non-JSON checkpoint (3.7051ms)
+✔ A06 failed activation, restart and preserveData never revive an expired client (1.7151ms)
+✔ B01/B03 exact readback, owner/key binding, invalid/duplicate ids and conflict retain the original receipt (1.8759ms)
+✔ B02 no positive acknowledgment for a failed, uncorrelated or incomplete write (6.8316ms)
+✔ B04 coalescing and late proof cannot transfer a successful receipt to another revision (3.941ms)
+✔ B05 abort before/during wait, timeout, capacity and unload release only waiters (5.545ms)
+✔ B06 restore overrides stale mirror, handles tombstones, overflow and revoked authority (3.5706ms)
+✔ B05 late account checks stop on supersession, revoked access, closure and abort (13.1624ms)
+✔ B05 inactive, reloaded and removed generations cannot reissue receipts for retained commits (2.4322ms)
+✔ B rollback never persists a failed activation or its cleanup, even at the final safe revision (1.5453ms)
+✔ A/B refuse stale access during validation and limit key and identifier histories (17.1182ms)
+✔ B backpressure rejects before changing the runtime and allows same-turn coalescing (6.6442ms)
+✔ B recovery rejects malformed rows, ambiguous scopes and caller-supplied owner overrides (0.6724ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 256.9336
+
+LOOM-LB 1.0.6 workflow-v2*.test.mjs (last 8 lines)
+ℹ tests 132
+ℹ suites 0
+ℹ pass 132
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2099.4676
+
+npm run verify:browser | 75fb8afc2665 | selected lines
+PASS  runtime version matches the manifest  — runtime 0.53.0, manifest 0.53.0
+PASS  the built-in installer fits the phone width and its summary is reachable  — {"isMobile":true,"scrollWidth":390,"innerWidth":390,"innerHeight":844,"panelWidth":390,"panelHeight":844,"panelTop":0,"panelInteractive":true,"topAtCenter":"loom_section_body","topAtFallback":"loom_panel_content","blockedBy":[],"managerWidth":355,"managerOpen":true,"managerRight":367,"managerLeft":12,"managerButtonTop":0,"managerButtonBottom":44,"toggleHeight":44,"offenders":[]}
+PASS  no Loom-related console errors
+PASS  cleanup leaves no run-owned fixture references in ST settings
+PASS  cleanup restores original settings and confirms disk save
+408/408 checks passed
+
+node tests/browser/versioned-state.mjs | legacy and consumer enabled
+Chrome 159.0.8154.113 current
+Loom 0.53.0
+PASS legacy
+PASS conflict
+PASS exact
+PASS skipped
+PASS isolated
+PASS abort
+PASS duplicate
+PASS deleted
+PASS public counter example rejects an old preview and verifies one new commit
+PASS B07 competing page refuses browser writer
+PASS B04 local transaction refuses to replace a newer row
+PASS B02 actual IDB transaction abort, previous disk record intact
+PASS LOOM-LB aba
+PASS LOOM-LB local
+PASS LOOM-LB once
+PASS LOOM-LB veto
+PASS LOOM-LB failedSave
+PASS B05 revoke while saving prevents receipt, leaves committed value
+PASS B05 changed account response blocks positive proof and expires access
+PASS A06 a late registration cannot read or overwrite a snapshot after account loss
+Chrome 159.0.8154.113 current
+PASS B01/B06 restart record
+PASS B01/B06 restart restored
+PASS B01/B06 restart expired
+PASS delete all keys and store a last-key tombstone
+Chrome 159.0.8154.113 current
+PASS B06 last deletion survives another process restart
+Chrome 159.0.8154.113 legacy
+PASS 0.52 backup of an unversioned ST value
+Chrome 159.0.8154.113 current
+PASS 0.53 upgrade preserves old value and saves a plain ST mirror
+Chrome 159.0.8154.113 legacy
+PASS 0.52 reads the mirror and can restore its backup
+Chrome 159.0.8154.113 current
+PASS 0.53 re-upgrade honors local authority
+PASS 0.53 re-upgrade cannot replay a receipt
+PASS 0.53 explicit reconciliation restores the selected backup
+Chrome 159.0.8154.113 current
+PASS reconciled backup and revision survive a fresh process
+PASS migration fixture removed from ST and IndexedDB
+PASS 33 checks, 8 Chrome launches, signal timeout 5000ms
+
+Disposable multi-account run | ST on 5898
+PASS 1 multi-user ST and Loom active as default-user
+PASS 2 temporary QA account created via ST form
+PASS 3 confirmed isolated score, preserved reload and invalidated proof
+PASS 4 multi-user ST and Loom active as loom-qa
+PASS 5 confirmed isolated score, preserved reload and invalidated proof
+PASS 6 same operation id is scoped to its own account
+PASS 7 multi-user ST and Loom active as default-user
+PASS 8 restored own value and revision, old proof expired
+PASS 9 multi-user ST and Loom active as loom-qa
+PASS 10 restored own value and revision, old proof expired
+PASS 10 checks; same origin, same browser profile, actual ST user switches

@@ -1,10 +1,11 @@
 import { createExtensionLoader } from './loader.js';
 import { createCapabilityExecutor, normalizeCapabilityContract } from './capabilities.js';
+import { createStateRevisions } from './state-revisions.js';
 
 const EXTENSION_ID_PATTERN = /^[a-z0-9][a-z0-9._-]*$/i;
 const PERMISSION_PATTERN = /^[a-z0-9][a-z0-9._:-]*$/i;
 const EVENT_NAME_PATTERN = /^[a-z0-9][a-z0-9:._-]*$/i;
-const LOOM_VERSION = '0.52.0';
+const LOOM_VERSION = '0.53.0';
 const capabilityRegistry = new Map();
 const extensionRegistry = new Map();
 /** A registration being disposed cannot create a fresh client during abort/cleanup reentry. */
@@ -14,6 +15,9 @@ const reactivatingCapabilities = new Map();
 const eventListeners = new Map();
 const cleanupRegistry = new Map();
 const stateRegistry = new Map();
+// A legacy value can run a getter during structuredClone. Only the latest
+// snapshot for a still-live registration may be handed to the store.
+const pendingSnapshots = new Map();
 /** Suppress transient owner-state writes while its failed activation is disposed. */
 const rollingBackState = new Set();
 /** Owners whose persistent state namespace could not be read reliably. */
@@ -33,6 +37,20 @@ let permissionSnapshotKnown = true;
 const unreadPermissionChanges = new Map();
 let permissionWritesSuppressed = 0;
 let stateStore = null;
+// A settings object is scoped to one logged-in page. Never move a live
+// namespace into a replacement account merely because its extension id matches.
+const stateScopes = new Map();
+const revisions = createStateRevisions({
+    states: stateRegistry,
+    store: () => stateStore,
+    saveSnapshot: saveStateSnapshot,
+    assertAvailable(owner, key) {
+        requireOwnedKey(owner, key);
+        if (unknownStateOwners.has(owner) || (stateStore?.scope && !stateScopes.get(owner))) {
+            throw stateUnavailable();
+        }
+    },
+});
 
 const JSON_TYPES = new Set(['array', 'boolean', 'null', 'number', 'object', 'string', 'integer']);
 
@@ -391,14 +409,15 @@ export function registerExtension(extension) {
     const retained = retainedState.get(record.id);
     if (retained) {
         retainedState.delete(record.id);
-        restoreStateSnapshot(record.id, retained.snapshot);
+        if (retained.store !== stateStore) revisions.forget(record.id);
+        restoreStateEntries(record.id, Object.entries(retained.snapshot ?? {}));
         if (!stateRegistry.has(record.id)) stateRegistry.set(record.id, new Map());
     }
     // If no store had been read before the unload, still restore its untouched
     // keys when it becomes available; live retained values win during the merge.
-    if (stateStore && retained?.store !== stateStore) {
+    if (stateStore && (!retained || retained.store !== stateStore || retained.unread)) {
         try {
-            restoreStateSnapshot(record.id, stateStore.load(record.id));
+            loadStateSnapshot(record.id);
             unknownStateOwners.delete(record.id);
         } catch (error) {
             unknownStateOwners.add(record.id);
@@ -734,8 +753,22 @@ export function addCleanup(extensionId, cleanup) {
     };
 }
 
+function stateUnavailable() {
+    return Object.assign(new Error('Extension state is unavailable. Reload this account before continuing.'), { code: 'STATE_UNAVAILABLE' });
+}
+
+function assertStateScope(extensionId) {
+    if (!stateStore?.scope || !stateScopes.has(extensionId)) return;
+    if (stateScopes.get(extensionId) !== stateStore.scope()) {
+        revisions.invalidate(extensionId);
+        unknownStateOwners.add(extensionId);
+        throw stateUnavailable();
+    }
+}
+
 function requireOwnedKey(extensionId, key) {
     requireRegisteredExtension(extensionId, 'using extension state');
+    assertStateScope(extensionId);
     if (typeof key !== 'string' || key.trim() === '') {
         throw new TypeError('State key must be a non-empty string.');
     }
@@ -745,9 +778,14 @@ function requireOwnedKey(extensionId, key) {
 /**
  * Read a value from the extension's own state namespace. Returns undefined when unset.
  */
-export function getState(extensionId, key) {
+function readOwnedValue(extensionId, key) {
     requireOwnedKey(extensionId, key);
     return stateRegistry.get(extensionId)?.get(key);
+}
+
+export function getState(extensionId, key) {
+    const value = readOwnedValue(extensionId, key);
+    return revisions.tracked(extensionId, key) ? structuredClone(value) : value;
 }
 
 /**
@@ -756,6 +794,7 @@ export function getState(extensionId, key) {
  */
 export function setState(extensionId, key, value) {
     requireOwnedKey(extensionId, key);
+    if (revisions.legacy(extensionId, key, true, value)) return value;
     if (!stateRegistry.has(extensionId)) stateRegistry.set(extensionId, new Map());
     stateRegistry.get(extensionId).set(key, value);
     saveStateSnapshot(extensionId);
@@ -766,6 +805,7 @@ export function deleteState(extensionId, key) {
     requireOwnedKey(extensionId, key);
     const state = stateRegistry.get(extensionId);
     if (!state) return false;
+    if (state.has(key) && revisions.legacy(extensionId, key, false)) return true;
     const removed = state.delete(key);
     // Keep the empty namespace until unload so preservation remembers that its
     // last key was deliberately deleted, rather than treating it as unread state.
@@ -775,6 +815,7 @@ export function deleteState(extensionId, key) {
 
 export function listStateKeys(extensionId) {
     requireRegisteredExtension(extensionId, 'using extension state');
+    assertStateScope(extensionId);
     return [...(stateRegistry.get(extensionId)?.keys() ?? [])].sort();
 }
 
@@ -791,7 +832,9 @@ function stateSnapshot(extensionId) {
     let skipped = 0;
     for (const [key, value] of state) {
         try {
-            snapshot[key] = structuredClone(value);
+            Object.defineProperty(snapshot, key, {
+                value: structuredClone(value), enumerable: true, configurable: true, writable: true,
+            });
         } catch {
             skipped += 1;
         }
@@ -805,24 +848,60 @@ function stateSnapshot(extensionId) {
 function saveStateSnapshot(extensionId, snapshot) {
     const registration = extensionRegistry.get(extensionId);
     if (!stateStore || rollingBackState.has(registration) || unknownStateOwners.has(extensionId)) return;
+    const target = stateStore;
+    const pending = {};
+    pendingSnapshots.set(extensionId, pending);
     try {
+        assertStateScope(extensionId);
         if (snapshot === undefined) snapshot = stateSnapshot(extensionId);
-        if (snapshot === null) stateStore.remove(extensionId);
-        else stateStore.save(extensionId, snapshot);
+        // A prebuilt snapshot is also the checkpoint for a preserved reload.
+        // The store may keep or mutate its argument after saving.
+        else if (snapshot !== null) snapshot = structuredClone(snapshot);
+        // Cloning an untracked value can invoke a user-defined getter.
+        if (pendingSnapshots.get(extensionId) !== pending || target !== stateStore ||
+            extensionRegistry.get(extensionId) !== registration || unknownStateOwners.has(extensionId)) return;
+        assertStateScope(extensionId);
+        if (snapshot === null) target.remove(extensionId);
+        else target.save(extensionId, snapshot);
     } catch (error) {
         console.warn(`[Loom] Failed to persist state for "${extensionId}":`, error);
         return { message: error instanceof Error ? error.message : String(error) };
+    } finally {
+        if (pendingSnapshots.get(extensionId) === pending) pendingSnapshots.delete(extensionId);
     }
     return null;
 }
 
-function restoreStateSnapshot(extensionId, snapshot) {
-    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return;
+function loadStateSnapshot(extensionId) {
+    if (stateStore.scope) {
+        assertStateScope(extensionId);
+        stateScopes.set(extensionId, stateStore.scope());
+    }
+    const snapshot = stateStore.load(extensionId);
+    if (snapshot !== null) {
+        // Only null denotes absence. Treating an unexpected result as an
+        // empty namespace could make the next write erase unread state.
+        if (typeof snapshot !== 'object' || Array.isArray(snapshot)) throw stateUnavailable();
+        const prototype = Object.getPrototypeOf(snapshot);
+        if ((prototype !== Object.prototype && prototype !== null) || typeof snapshot.then === 'function') {
+            throw stateUnavailable();
+        }
+    }
+    // Stage the compatibility mirror until the authoritative rows have been
+    // validated. A failed load must not leave stale keys that win on retry.
+    const entries = Object.entries(snapshot ?? {});
+    assertStateScope(extensionId);
+    revisions.restore(extensionId);
+    restoreStateEntries(extensionId, entries, { fromStore: true });
+}
+
+function restoreStateEntries(extensionId, entries, { fromStore = false } = {}) {
     const existing = stateRegistry.get(extensionId);
     const target = existing ?? new Map();
-    for (const [key, value] of Object.entries(snapshot)) {
-        // Never clobber a value that was written after the snapshot was taken.
-        if (target.has(key)) continue;
+    for (const [key, value] of entries) {
+        // A tracked absence is authoritative too. A retained checkpoint, unlike
+        // a store snapshot, supplies the current live values after a reload.
+        if (target.has(key) || (fromStore && revisions.tracked(extensionId, key))) continue;
         target.set(key, value);
     }
     if (target.size > 0) stateRegistry.set(extensionId, target);
@@ -843,14 +922,35 @@ export function setStateStore(store) {
         if (typeof store !== 'object' || methods.some(method => typeof store[method] !== 'function')) {
             throw new TypeError('State store must provide load(extensionId), save(extensionId, snapshot) and remove(extensionId).');
         }
+        if ((store.scope !== undefined && typeof store.scope !== 'function') ||
+            (store.versioned !== undefined && ['assertAvailable', 'load', 'save', 'removeOwner']
+                .some(method => typeof store.versioned?.[method] !== 'function'))) {
+            throw new TypeError('Invalid state store scope or versioned backend.');
+        }
+        if (store.scope && stateScopes.size) {
+            const scope = store.scope();
+            for (const [owner, previous] of stateScopes) {
+                if (previous && scope !== previous) {
+                    revisions.invalidate(owner);
+                    throw stateUnavailable();
+                }
+            }
+        }
     }
+    pendingSnapshots.clear();
+    // Refreshing the same backend expires handles, not pending writes. An
+    // unloaded namespace is reconciled with its own store on re-registration.
+    revisions.changeStore(owner => store === stateStore || retainedState.has(owner));
+    // Detaching preserves live and temporarily unloaded data. Keep its
+    // account binding too, until the namespace is actually removed.
+    for (const [owner, scope] of stateScopes) if (!scope) stateScopes.delete(owner);
     stateStore = store ?? null;
     unknownStateOwners.clear();
     if (!stateStore) return true;
 
     for (const extensionId of extensionRegistry.keys()) {
         try {
-            restoreStateSnapshot(extensionId, stateStore.load(extensionId));
+            loadStateSnapshot(extensionId);
             unknownStateOwners.delete(extensionId);
         } catch (error) {
             unknownStateOwners.add(extensionId);
@@ -1037,6 +1137,7 @@ export function revokePermission(extensionId, permission) {
     const granted = permissionRegistry.get(extensionId);
     const wasUnknown = !permissionSnapshotKnown;
     const removed = granted?.delete(permission) ?? false;
+    if (removed) revisions.invalidate(extensionId);
     if (granted?.size === 0) permissionRegistry.delete(extensionId);
     recordPermissionChange(extensionId, permission, false);
     capabilityExecutor.revalidate();
@@ -1222,7 +1323,7 @@ function createActivationCheckpoint(extensionId) {
     // An existing memory map is not a complete snapshot when a store read failed.
     if (stateStore && retryStateRead) {
         try {
-            restoreStateSnapshot(extensionId, stateStore.load(extensionId));
+            loadStateSnapshot(extensionId);
             unknownStateOwners.delete(extensionId);
             if (!stateRegistry.has(extensionId)) stateRegistry.set(extensionId, new Map());
             saveStateSnapshot(extensionId);
@@ -1252,6 +1353,7 @@ function createActivationCheckpoint(extensionId) {
     return {
         registration: extensionRegistry.get(extensionId),
         state,
+        versionedKeys: revisions.checkpoint(extensionId),
         stateReadError,
         permissionReadError,
         permissionChanges: cloneUnreadPermissionChanges(),
@@ -1291,6 +1393,7 @@ function rollbackActivationData(extensionId, checkpoint) {
     // Restore the checkpoint even when the persistent read was unavailable, but
     // never write a partial namespace back over an unread store snapshot.
     stateRegistry.set(extensionId, new Map(checkpoint.state));
+    if (!checkpoint.stateReadError) revisions.rollback(extensionId, checkpoint.versionedKeys);
     if (checkpoint.grants.length > 0) permissionRegistry.set(extensionId, new Set(checkpoint.grants));
     else permissionRegistry.delete(extensionId);
     if (checkpoint.pendingGrants === null) pendingGrants.delete(extensionId);
@@ -1349,7 +1452,7 @@ export function unregisterExtension(extensionId, options = {}) {
             // been read. Its persistent namespace may exist before registration.
             if (stateRegistry.has(extensionId)) {
                 const snapshot = stateSnapshot(extensionId);
-                retainedState.set(extensionId, { snapshot, store: stateStore });
+                retainedState.set(extensionId, { snapshot, store: stateStore, unread: unknownStateOwners.has(extensionId) });
                 saveStateSnapshot(extensionId, snapshot);
             }
             const grants = permissionRegistry.get(extensionId);
@@ -1365,10 +1468,16 @@ export function unregisterExtension(extensionId, options = {}) {
         permissionRegistry.delete(extensionId);
         if (!preserveData && stateStore) {
             try {
+                assertStateScope(extensionId);
+                stateStore.versioned?.removeOwner(extensionId);
                 stateStore.remove(extensionId);
             } catch (error) {
                 console.warn(`[Loom] Failed to remove persisted state for "${extensionId}":`, error);
             }
+        }
+        if (!preserveData) {
+            revisions.forget(extensionId);
+            stateScopes.delete(extensionId);
         }
         savePermissionSnapshot();
         capabilityExecutor.revalidate();
@@ -1423,7 +1532,10 @@ const capabilityExecutor = createCapabilityExecutor({
     checkPermission,
     snapshotCapability,
     emit,
-    getState,
+    openVersionedState: revisions.open,
+    invalidateState: revisions.invalidate,
+    // The client and handler already clone before exposing an owned value.
+    getState: readOwnedValue,
     setState,
     deleteState,
 });

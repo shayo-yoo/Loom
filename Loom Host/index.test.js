@@ -1432,6 +1432,38 @@ test('extension state keeps working when the host settings are unavailable', () 
     registerCoreExtension({ id: consumerId, name: 'State Consumer' });
     setState(consumerId, 'key', 'value');
     assert.equal(getState(consumerId, 'key'), 'value', 'state stays in memory when nothing can be persisted');
+    assert.throws(() => globalThis.Loom.createCapabilityClient(consumerId).openVersionedState('key'), { code: 'STATE_UNAVAILABLE' });
+});
+
+test('an unreadable owner snapshot never becomes a writable empty versioned namespace', t => {
+    t.mock.method(console, 'warn', () => {});
+    const host = stubSettingsHost({ __loom: { state: { [consumerId]: ['invalid'] } } });
+    registerCoreExtension({ id: consumerId, name: 'State Consumer' });
+    const client = globalThis.Loom.createCapabilityClient(consumerId);
+    assert.throws(() => client.openVersionedState('key'), { code: 'STATE_UNAVAILABLE' });
+    client.setState('other', 7);
+    assert.deepEqual(host.extensionSettings.__loom.state[consumerId], ['invalid']);
+    assert.equal(host.saves(), 0);
+});
+
+test('ST scheduling alone provides only A and a replacement settings account cannot receive old writes', t => {
+    t.mock.method(console, 'warn', () => {});
+    const original = stubSettingsHost({ __loom: { state: { [consumerId]: { key: 7 } } } });
+    registerCoreExtension({ id: consumerId, name: 'State Consumer' });
+    const client = globalThis.Loom.createCapabilityClient(consumerId);
+    const host = client.openVersionedState('key');
+    assert.equal(host.contractVersion, 1);
+    assert.equal(original.saves(), 0);
+    const revision = host.commit(host.read(), { present: true, value: 8 });
+    assert.equal(original.saves(), 1);
+    assert.deepEqual(original.extensionSettings.__loom.state[consumerId], { key: 8 });
+    assert.throws(() => client.openVersionedState('key', { storage: 'browser' }), { code: 'UNSUPPORTED' });
+    const next = stubSettingsHost({ __loom: { state: { [consumerId]: { key: 42 } } } });
+    assert.throws(() => client.getState('key'), { code: 'STATE_UNAVAILABLE' });
+    assert.throws(() => host.commit(revision, { present: false, value: null }), { code: 'STATE_UNAVAILABLE' });
+    assert.throws(() => setState(consumerId, 'other', 12), { code: 'STATE_UNAVAILABLE' });
+    assert.deepEqual(next.extensionSettings.__loom.state[consumerId], { key: 42 });
+    assert.equal(next.saves(), 0);
 });
 
 test('denies settings writes until the caller holds host.settings.write', async () => {    const host = stubSettingsHost({});

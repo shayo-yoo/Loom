@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 
-const PANEL = '.loom-local-importer';
+const PANEL = '#loom_installer_local_tools .loom-import-tools';
 const TIMEOUT = 20_000;
 const encoder = new TextEncoder();
 const bytes = value => typeof value === 'string' ? encoder.encode(value) : value;
@@ -207,7 +207,7 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         return item.ok;
     };
     const page = (fn, argument = {}) => cdp.evaluate(`return (${fn.toString()})(${JSON.stringify(argument)});`, TIMEOUT);
-    const row = id => `${PANEL} [data-package-id=${JSON.stringify(id)}]`;
+    const row = id => `#loom_installer_list [data-package-id=${JSON.stringify(id)}]`;
     const deniedPermissions = [];
     let tempRoot, tempParent, interception = false, owned = false, metricsChanged = false;
     let missingDirectorySelection = 'not attempted';
@@ -311,8 +311,8 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         await cdp.send('DOM.setFileInputFiles', { nodeId, files });
     }
     async function expandImportOptions() {
-        const closed = await page(selector => !document.querySelector(selector)?.open, `${PANEL} [data-import-more]`);
-        if (closed) await click(`${PANEL} [data-import-more] > summary`);
+        const closed = await page(selector => !document.querySelector(selector)?.open, `${PANEL} details.li-more`);
+        if (closed) await click(`${PANEL} details.li-more > summary`);
     }
     async function panel() {
         return page(({ selector, marker }) => {
@@ -474,7 +474,7 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         owned = true;
         const compact = await page(selector => {
             const root = document.querySelector(selector);
-            const more = root.querySelector('[data-import-more]');
+            const more = root.querySelector('details.li-more');
             const zip = root.querySelector('[data-action="choose-zip"]');
             return { moreOpen: more?.open, zipHeight: zip.getBoundingClientRect().height,
                 height: root.getBoundingClientRect().height, width: innerWidth };
@@ -656,8 +656,15 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
             && persisted.every(record => record.enabled && record.bytes && record.entry === 'index.js'
                 && /^sha256:[0-9a-f]{64}$/.test(record.hash) && record.byteLength > 0)
             && persisted.find(record => record.id === B)?.fileCount === b1.length, persisted);
-        const manual = await page(ids => window.LoomUI.getInstalledExtensions().filter(entry => ids.includes(entry.id)), ids);
-        check('temporary blob URLs never enter the URL installer list', manual.length === 0, manual);
+        const sources = await page(ids => ({
+            manual: (window.Loom.getState('loom-ui', 'installedExtensions') ?? [])
+                .filter(entry => ids.includes(entry.id) || String(entry.entry).startsWith('blob:')),
+            shared: window.LoomUI.getInstalledExtensions().filter(entry => ids.includes(entry.id))
+                .map(({ id, entry, providerId }) => ({ id, entry, providerId })),
+        }), ids);
+        check('temporary blob URLs never enter the URL installer list', sources.manual.length === 0
+            && sources.shared.length === ids.length && ids.every(id => sources.shared.some(entry =>
+                entry.id === id && entry.providerId === 'local-package' && entry.entry === 'index.js')), sources);
 
         await cdp.send('Page.reload', { ignoreCache: true });
         await cdp.waitFor(`return !Object.hasOwn(globalThis, ${JSON.stringify(probe)})
@@ -727,8 +734,12 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
             && restoredState.state?.value === 'saved by user' && restoredState.grant,
         { failed, restored, restoredRecords, restoredState });
         await click(`${PANEL} [data-action="cancel-preview"]`);
+        const previousEntry = await page(id => window.Loom.getExtensionState(id)?.entry, B);
         await click(`${row(B)} [data-action="reload"]`);
-        await idle('saved package reload settles');
+        // The import tools' busy flag does not cover the shared list's actions.
+        await cdp.waitFor(`const state = window.Loom.getExtensionState(${JSON.stringify(B)});
+            return state?.state === 'active' && state.entry !== ${JSON.stringify(previousEntry)};`,
+        TIMEOUT, 'saved package reload settles');
         const reloaded = await call();
         check('package reload uses the saved v2 bytes and restores its capability', reloaded.success && reloaded.data.value === 17, reloaded);
 
@@ -759,14 +770,18 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
             && isolation.held[0] === 'exclusive' && isolation.competing === false, isolation);
 
         await click(`${row(B)} [data-action="toggle"]`);
-        await idle('local provider disable settles');
+        await cdp.waitFor(`return !window.Loom.getExtensionState(${JSON.stringify(B)})
+            && document.querySelector(${JSON.stringify(row(B) + ' [data-action="toggle"]')})?.dataset.enabled === 'false';`,
+        TIMEOUT, 'local provider disable settles');
         const disabledCall = await call();
         const disabled = await page(({ A, B }) => ({ missing: window.Loom.getExtensionState(A)?.missingDependencies,
             provider: window.Loom.getExtensionState(B)?.state ?? null }), { A, B });
         check('disabling a local provider closes dependent capability availability', disabled.provider === null
             && disabled.missing?.includes(B) && !disabledCall.success && disabledCall.error?.code === 'PROVIDER_UNAVAILABLE', { disabled, disabledCall });
         await click(`${row(B)} [data-action="toggle"]`);
-        await idle('local provider enable settles');
+        await cdp.waitFor(`return window.Loom.getExtensionState(${JSON.stringify(B)})?.state === 'active'
+            && document.querySelector(${JSON.stringify(row(B) + ' [data-action="toggle"]')})?.dataset.enabled === 'true';`,
+        TIMEOUT, 'local provider enable settles');
         const enabledCall = await call();
         check('re-enabling the saved provider restores the dependent chain', enabledCall.success && enabledCall.data.value === 17, enabledCall);
 
@@ -791,7 +806,8 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
         { retained, stoppedClient });
         await page(async () => {
             const service = await import('/scripts/extensions/third-party/Loom/Loom%20UI/local-importer/index.js');
-            service.startInstallationManager(); return true;
+            service.startInstallationManager({ getToolsTarget: () => document.getElementById('loom_installer_local_tools') });
+            return true;
         });
         await ready();
         await cdp.waitFor(`return ${JSON.stringify(ids)}.every(id => window.Loom.getExtensionState(id)?.state === 'active');`,
@@ -810,7 +826,7 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
                 await cdp.waitFor('return Boolean(window.Loom && window.LoomUI?.isReady?.());', TIMEOUT, 'runtime available for local package cleanup');
                 await page(async () => {
                     const service = await import('/scripts/extensions/third-party/Loom/Loom%20UI/local-importer/index.js');
-                    service.startInstallationManager();
+                    service.startInstallationManager({ getToolsTarget: () => document.getElementById('loom_installer_local_tools') });
                     return true;
                 });
                 await ready();
@@ -819,7 +835,8 @@ export async function probeLocalImporter(cdp, assertThat, runId) {
                         .some(row => row.dataset.packageId === id), id);
                     if (exists) {
                         await click(`${row(id)} [data-action="remove"]`);
-                        await idle('run-owned package removal settles');
+                        await cdp.waitFor(`return !document.querySelector(${JSON.stringify(row(id))});`,
+                            TIMEOUT, 'run-owned package removal settles');
                         const remained = await page(id => Boolean(window.Loom.getExtensionState(id))
                             || [...document.querySelectorAll('.loom-local-importer [data-package-id]')].some(row => row.dataset.packageId === id), id);
                         if (remained) cleanupErrors.push(id + ': panel removal left a package or runtime');

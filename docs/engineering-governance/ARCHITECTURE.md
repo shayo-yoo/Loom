@@ -1,3 +1,9 @@
+## 2026-12-26 / 0.53.0 扩展自有状态修订与回执
+
+Core 的 `stateRegistry` 继续持有业务值，`state-revisions.js` 只为选择版本化的键记录修订、当前操作、等待和失效状态。能力客户端持有生命周期，旧写入口共用提交路径。Host 用 ST 设置保存兼容快照，另由 `browser-state.js` 对显式选择的键提供浏览器本地保存证据。UI 安装包与该后端复用账户划分，各自拥有存储和锁。UI 实例状态和扩展自己的确认、撤销、派发逻辑保持独立。
+
+见[架构决定](decisions/ADR-20261226-014.md)、[接入指南](../guides/versioned-state.md)和[验收矩阵](reviews/evidence/VERIFY-20261226-078.md)。
+
 ## 2026-12-22 / 0.52.0 独立业务扩展仓库
 
 世界书管理器由 shayo-yoo/world-book-manager 维护，角色面板由 shayo-yoo/character-panel 维护；两者不再随 Loom 主仓打包。Loom 扩展管理器仍通过 URL 扩展来源安装、启停、重载、移除和检查更新，扩展 ID 与自身状态格式保持不变。业务模块和版本发布从 Loom 主仓解耦，Core/Host/UI 公共契约不变。详情见 CHG-20261222-077 与 ADR-20261222-013。

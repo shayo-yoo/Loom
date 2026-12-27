@@ -1,0 +1,26 @@
+{
+  "id": "TASK-20261226T164119117662Z-7c848ba7",
+  "title": "评估 LOOM-LB 织谱的扩展状态修订与持久化回执申请",
+  "goal": "以本仓 Loom 0.52.0 核对单键条件提交和持久化证据，复现关键场景，列出 A/B 边界、模块影响、兼容条件和可交接结论。原稿是申请，不预设已批准公共接口或发版。",
+  "tags": [
+    "LOOM-LB",
+    "Core",
+    "Host",
+    "owned-state"
+  ],
+  "paths": [
+    "docs/建议/Loom扩展状态修订与持久化回执需求.md",
+    "Loom Core/index.js",
+    "Loom Core/capabilities.js",
+    "Loom Host/index.js"
+  ],
+  "status": "done",
+  "created": "2026-12-26T16:41:19.120663+00:00",
+  "updated": "2026-12-26T18:12:10.234940+00:00",
+  "archived": false,
+  "summary_path": null,
+  "pinned": false,
+  "active_refs": false,
+  "journal_sha256": "a8cedbba8238960ccb69f3560f2e56187c495dc312c0ab3445b2d795349a2af9",
+  "summary_sha256": null
+}

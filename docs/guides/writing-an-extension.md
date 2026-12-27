@@ -164,13 +164,15 @@ globalThis.Loom.requestPermission(id, 'host.worldinfo.write', { reason: '需要�
 ## 4. 状态与事件
 
 ```js
-globalThis.Loom.setState(id, 'counter', 3);      // 可克隆的值；宿主挂了 store 时会持久化
+globalThis.Loom.setState(id, 'counter', 3);      // 更新内存，已接入的宿主会尝试保存
 globalThis.Loom.getState(id, 'counter');         // 当前值
 
 globalThis.Loom.subscribe(id, 'host:message:sent', payload => { /* ... */ });
 ```
 
-全局 state API 保持本地值语义；对外共享请注册能力。异步工作优先使用 client.getState/setState/deleteState（仅当前 owner）或 handler 的 context 同名方法（仅执行提供者），它们复制 JSON 数据并检查代次/请求是否仍有效。
+普通键的全局 state API 保持本地值语义。对外共享请注册能力。异步工作优先使用 client.getState/setState/deleteState（仅当前 owner）或 handler 的 context 同名方法（仅执行提供者），它们复制 JSON 数据并检查代次和请求是否仍有效。
+
+需要拒绝过期预览时，调用 `client.openVersionedState(key)`。该键会隔离旧引用并限制为有限 JSON，旧入口写入也会推进修订。需要核验保存时，显式选择 `{ storage: 'browser' }` 并检查版本 2。回执只覆盖本地记录，ST 设置的排队保存无法证明单次写入成功。参阅[接口、错误处理和回退步骤](versioned-state.md)。
 
 直接 deactivateExtension(id) 先取消调用并使旧 client 失效，随后运行同步停用钩子；保留 state、grants、能力描述、订阅和组件，但 inactive 不接受能力调用。再次激活可对每个保留能力替换一次；同轮重复注册仍拒绝，监听/类型/组件没有替换窗口，作者须自行保持幂等。
 

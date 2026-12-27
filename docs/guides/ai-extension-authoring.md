@@ -214,10 +214,12 @@ globalThis.Loom.subscribe(id, 'host:message:received', async () => {
 ## 7. 状态与事件
 
 ```js
-globalThis.Loom.setState(id, 'key', value);   // 本地值语义；可克隆值在 store 成功时持久化
+globalThis.Loom.setState(id, 'key', value);   // 普通键保留本地引用，宿主尝试保存可克隆值
 globalThis.Loom.getState(id, 'key');
 globalThis.Loom.subscribe(id, 'host:message:received', payload => {});
 ```
+
+预览确认请使用 [0.53.0 自有状态接口](versioned-state.md)。`client.openVersionedState(key)` 提供同步修订和条件提交。需要确证时指定 `{ storage: 'browser' }`，只接受版本 2 的精确回执，范围限当前浏览器配置、源和账户。确认后再核对会话与授权。超时或证据不足时保留现场，避免自动派发或补写旧值。
 
 core:capability:completed 仅已进入 handler 的调用结束后发 metadata，不含 IO/聊天/密钥；预执行拒绝没有完成事件，需检查返回值。字段为 requestId/origin/caller/target/capabilityId/contractVersion/durationMs/success/errorCode（成功 null）；Core 不持久化。
 

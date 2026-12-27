@@ -1,8 +1,9 @@
 import '../Loom%20Core/index.js';
 import { stripBlocks, stripBlocksFromMessage } from '../Loom%20Core/markers.js';
+import { openPageState } from './browser-state.js';
 
 const EXTENSION_ID = 'loom-host';
-const HOST_VERSION = '0.49.0';
+const HOST_VERSION = '0.53.0';
 const runtime = globalThis.Loom;
 
 const nullInput = { type: 'null' };
@@ -1920,8 +1921,12 @@ function createPermissionStore() {
  * Snapshots live under `__loom.state[extensionId]`, separate from the grant
  * table and from any extension's caller-scoped settings.
  */
-function createStateStore() {
+function createStateStore(page) {
+    const requirePage = () => {
+        if (page && !page.current()) throw typedError('STATE_UNAVAILABLE', 'Reload the current account before using extension state.');
+    };
     const stateRoot = ({ create, extensionId }) => {
+        requirePage();
         const root = loomSettingsRoot({ create });
         if (!root) return null;
         if (!root.state || typeof root.state !== 'object' || Array.isArray(root.state)) {
@@ -1929,20 +1934,35 @@ function createStateStore() {
             root.state = {};
         }
         if (extensionId === undefined) return root.state;
+        if (!Object.hasOwn(root.state, extensionId)) return null;
         const existing = root.state[extensionId];
         if (existing && typeof existing === 'object' && !Array.isArray(existing)) return existing;
         return null;
     };
 
     return {
+        scope() {
+            const settings = globalThis.SillyTavern?.getContext?.()?.extensionSettings;
+            return settings && typeof settings === 'object' && (!page || page.current()) ? settings : null;
+        },
+        versioned: page?.versioned,
+        browserError: page?.error,
         load: extensionId => {
+            requirePage();
+            const settings = globalThis.SillyTavern?.getContext?.()?.extensionSettings;
+            const root = settings?.[LOOM_ROOT_KEY];
+            const malformed = value => value === null || typeof value !== 'object' || Array.isArray(value);
+            if ((root !== undefined && malformed(root)) ||
+                (root?.state !== undefined && malformed(root.state)) ||
+                (root?.state && Object.hasOwn(root.state, extensionId) && malformed(root.state[extensionId]))) {
+                throw typedError('STATE_UNAVAILABLE', 'Extension state snapshot is malformed.');
+            }
             const snapshot = stateRoot({ create: false, extensionId });
             return snapshot ? structuredClone(snapshot) : null;
         },
         save: (extensionId, snapshot) => {
-            const root = loomSettingsRoot({ create: true });
-            if (!root) return;
             const state = stateRoot({ create: true });
+            if (!state) return;
             state[extensionId] = structuredClone(snapshot);
             saveSettings();
         },
@@ -2755,7 +2775,7 @@ function describeContent() {
     return `loom-host@${HOST_VERSION}:${ids}|permissions:${permissions}`;
 }
 
-function install() {
+async function install() {
     if (!runtime?.registerExtension) {
         throw new Error('Loom runtime is unavailable.');
     }
@@ -2787,11 +2807,11 @@ function install() {
     // Extension state persistence shares the same reserved root, so a single
     // SillyTavern settings save covers grants and state.
     if (typeof runtime.setStateStore === 'function') {
-        runtime.setStateStore(createStateStore());
+        runtime.setStateStore(createStateStore(await openPageState()));
     }
 
     tryEnsureBridge();
     globalThis.jQuery?.(() => tryEnsureBridge());
 }
 
-install();
+await install();
